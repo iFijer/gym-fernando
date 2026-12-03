@@ -79,17 +79,37 @@ body {
   margin: 0;
   font-family: var(--font-body);
   background-color: var(--bg-canvas);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(29, 99, 220, 0.085) 0px,
-    rgba(29, 99, 220, 0.085) 1px,
-    transparent 1px,
-    transparent 16px
-  );
-  background-attachment: fixed;
   color: var(--ink-primary);
   line-height: 1.5;
   min-height: 100vh;
+}
+
+/* Seamless GPU-accelerated animated diagonal lines background */
+body::before {
+  content: '';
+  position: fixed;
+  inset: -48px;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M-6,6 l12,-12 M0,24 l24,-24 M18,30 l12,-12' stroke='rgba(29,99,220,0.115)' stroke-width='1.15'/%3E%3C/svg%3E");
+  background-size: 24px 24px;
+  will-change: transform;
+  animation: driftLines 3.2s linear infinite;
+}
+
+@keyframes driftLines {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(24px, 24px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
 }
 
 h1, h2, h3, h4 {
@@ -135,6 +155,8 @@ img {
 
 /* App Shell */
 .app-shell {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
