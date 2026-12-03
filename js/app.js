@@ -850,9 +850,14 @@
           <td>${escapeHtml(p.method || 'Efectivo')}</td>
           <td class="num" style="font-weight:700;color:var(--status-ok);">${formatCurrency(p.amount)}</td>
           <td class="num">
-            <button type="button" class="btn btn-danger-ghost btn-icon" data-delete-payment="${escapeHtml(p.id)}" title="Eliminar registro de pago" aria-label="Eliminar pago">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-            </button>
+            <div style="display:inline-flex;gap:4px;">
+              <button type="button" class="btn btn-ghost btn-icon" data-open-receipt="${escapeHtml(p.id)}" title="Ver comprobante / recibo" aria-label="Ver recibo">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 2-1.3V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+              </button>
+              <button type="button" class="btn btn-danger-ghost btn-icon" data-delete-payment="${escapeHtml(p.id)}" title="Eliminar registro de pago" aria-label="Eliminar pago">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              </button>
+            </div>
           </td>
         </tr>
       `).join('');
@@ -1284,7 +1289,7 @@
       const nextBalance = Math.max(0, currentBalance - amount);
       member.pendingBalance = nextBalance;
 
-      state.payments.push({
+      const paymentRecord = {
         id: generateId('PAG'),
         memberId: member.id,
         memberName: member.fullName,
@@ -1296,7 +1301,8 @@
         concept: nextBalance === 0 ? 'Liquidación de saldo' : 'Abono a saldo',
         newExpirationDate: member.expirationDate,
         notes
-      });
+      };
+      state.payments.push(paymentRecord);
 
       closeModal('modal-payment');
       await persistState();
@@ -1306,6 +1312,7 @@
           ? `Saldo liquidado (${formatCurrency(amount)}) · ${member.fullName} está al corriente`
           : `Abono de ${formatCurrency(amount)} registrado · Restan ${formatCurrency(nextBalance)}`
       );
+      openReceiptModal(paymentRecord);
       return;
     }
 
@@ -1327,7 +1334,7 @@
 
     const isPartial = amount < totalCharge;
     const planConcept = `${plan.name} (${formatPlanDuration(plan)})`;
-    state.payments.push({
+    const paymentRecord = {
       id: generateId('PAG'),
       memberId: member.id,
       memberName: member.fullName,
@@ -1341,7 +1348,8 @@
       concept: isPartial ? `Abono · ${planConcept}` : planConcept,
       newExpirationDate: newExp,
       notes
-    });
+    };
+    state.payments.push(paymentRecord);
 
     closeModal('modal-payment');
     await persistState();
@@ -1363,6 +1371,288 @@
         ? `Abono de ${formatCurrency(amount)} (${plan.name}) · Saldo: ${formatCurrency(nextBalance)}`
         : `Pago de ${formatCurrency(amount)} (${plan.name}) · Vigente hasta ${formatDateHuman(newExp)}`
     );
+    openReceiptModal(paymentRecord);
+  }
+
+  // --------------------------------------------------------------------------
+  // Payment Receipt Modal (Print / PDF / PNG Image / Copy WhatsApp Text)
+  // --------------------------------------------------------------------------
+  let activeReceiptPayment = null;
+
+  function resolveReceiptBalance(payment) {
+    if (payment && payment.balanceAfter !== undefined && payment.balanceAfter !== null) {
+      return Math.max(0, Number(payment.balanceAfter) || 0);
+    }
+    const member = payment ? state.members.find((m) => m.id === payment.memberId) : null;
+    return member ? Math.max(0, Number(member.pendingBalance) || 0) : 0;
+  }
+
+  function openReceiptModal(paymentOrId) {
+    const payment = typeof paymentOrId === 'string'
+      ? state.payments.find((p) => p.id === paymentOrId)
+      : paymentOrId;
+    if (!payment) return;
+
+    activeReceiptPayment = payment;
+    const gymName = (state.settings && state.settings.gymName) || 'Gym Fernando';
+    const gymLogo = (state.settings && state.settings.gymLogo) || '';
+    const bal = resolveReceiptBalance(payment);
+
+    document.getElementById('receipt-sheet').innerHTML = `
+      <div class="receipt-top">
+        <div class="receipt-brand">
+          <div class="receipt-logo ${gymLogo ? 'has-logo' : ''}">
+            ${gymLogo
+              ? `<img src="${gymLogo}" alt="Logo de ${escapeHtml(gymName)}" />`
+              : DEFAULT_BRAND_SVG}
+          </div>
+          <div>
+            <div class="receipt-gym-name">${escapeHtml(gymName)}</div>
+            <div class="receipt-doc-label">Comprobante de pago</div>
+          </div>
+        </div>
+        <div class="receipt-folio">
+          <strong>Folio ${escapeHtml(payment.id)}</strong>
+          <span>${formatDateHuman(payment.date)}</span>
+        </div>
+      </div>
+
+      <div class="receipt-rows">
+        <div class="receipt-row">
+          <span>Cliente</span>
+          <strong>${escapeHtml(payment.memberName)}</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Concepto</span>
+          <strong>${escapeHtml(payment.concept || 'Mensualidad')}</strong>
+        </div>
+        <div class="receipt-row">
+          <span>Método de pago</span>
+          <strong>${escapeHtml(payment.method || 'Efectivo')}</strong>
+        </div>
+        ${payment.newExpirationDate ? `
+          <div class="receipt-row">
+            <span>Vigencia hasta</span>
+            <strong class="tabular">${formatDateHuman(payment.newExpirationDate)}</strong>
+          </div>
+        ` : ''}
+        ${payment.notes ? `
+          <div class="receipt-row">
+            <span>Nota</span>
+            <strong>${escapeHtml(payment.notes)}</strong>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="receipt-totals">
+        <div class="receipt-paid-row">
+          <span>Monto pagado</span>
+          <strong>${formatCurrency(payment.amount)}</strong>
+        </div>
+        <div class="receipt-balance-row">
+          <span>Saldo pendiente</span>
+          <strong style="color:${bal > 0 ? 'var(--status-danger)' : 'var(--status-ok)'};">
+            ${bal > 0 ? `${formatCurrency(bal)} por cobrar` : '$0 · Al corriente'}
+          </strong>
+        </div>
+      </div>
+
+      <div class="receipt-footer-note">
+        ¡Gracias por entrenar en ${escapeHtml(gymName)}! · Conserva este comprobante.
+      </div>
+    `;
+
+    openModal('modal-receipt');
+  }
+
+  function buildReceiptPlainText(payment) {
+    const gymName = (state.settings && state.settings.gymName) || 'Gym Fernando';
+    const bal = resolveReceiptBalance(payment);
+    const lines = [
+      `*${gymName} — Comprobante de Pago*`,
+      `Folio: ${payment.id}`,
+      `Fecha: ${formatDateHuman(payment.date)}`,
+      `Cliente: ${payment.memberName}`,
+      `Concepto: ${payment.concept || 'Mensualidad'}`,
+      `Método: ${payment.method || 'Efectivo'}`,
+      `Monto pagado: *${formatCurrency(payment.amount)}*`,
+      `Saldo pendiente: ${bal > 0 ? formatCurrency(bal) : '$0 (Al corriente)'}`
+    ];
+    if (payment.newExpirationDate) {
+      lines.push(`Vigencia hasta: ${formatDateHuman(payment.newExpirationDate)}`);
+    }
+    if (payment.notes) {
+      lines.push(`Nota: ${payment.notes}`);
+    }
+    lines.push('', `¡Gracias por entrenar en ${gymName}!`);
+    return lines.join('\n');
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  async function downloadReceiptAsPng(payment) {
+    if (!payment) return;
+    const gymName = (state.settings && state.settings.gymName) || 'Gym Fernando';
+    const gymLogo = (state.settings && state.settings.gymLogo) || '';
+    const bal = resolveReceiptBalance(payment);
+
+    const W = 720;
+    const rows = [
+      ['Cliente', payment.memberName || '—'],
+      ['Concepto', payment.concept || 'Mensualidad'],
+      ['Método de pago', payment.method || 'Efectivo']
+    ];
+    if (payment.newExpirationDate) rows.push(['Vigencia hasta', formatDateHuman(payment.newExpirationDate)]);
+    if (payment.notes) rows.push(['Nota', payment.notes]);
+
+    const H = 490 + rows.length * 46;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // Outer light-blue frame & crisp white card
+    ctx.fillStyle = '#E6F1FC';
+    ctx.fillRect(0, 0, W, H);
+    drawRoundedRect(ctx, 28, 28, W - 56, H - 56, 20);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.strokeStyle = '#CFE0F2';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Header band (dark navy accent strip at top of card)
+    ctx.save();
+    drawRoundedRect(ctx, 28, 28, W - 56, 128, 20);
+    ctx.clip();
+    ctx.fillStyle = '#0D2240';
+    ctx.fillRect(28, 28, W - 56, 128);
+    ctx.restore();
+
+    // Logo box
+    drawRoundedRect(ctx, 56, 56, 72, 72, 14);
+    ctx.fillStyle = gymLogo ? '#FFFFFF' : '#1D63DC';
+    ctx.fill();
+
+    if (gymLogo) {
+      await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const pad = 6;
+          const box = 72 - pad * 2;
+          const sc = Math.min(box / img.naturalWidth, box / img.naturalHeight);
+          const dw = img.naturalWidth * sc;
+          const dh = img.naturalHeight * sc;
+          ctx.drawImage(img, 56 + pad + (box - dw) / 2, 56 + pad + (box - dh) / 2, dw, dh);
+          resolve();
+        };
+        img.onerror = resolve;
+        img.src = gymLogo;
+      });
+    } else {
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(76, 80); ctx.lineTo(76, 104);
+      ctx.moveTo(108, 80); ctx.lineTo(108, 104);
+      ctx.moveTo(76, 92); ctx.lineTo(108, 92);
+      ctx.stroke();
+    }
+
+    // Gym name & folio
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 28px "Plus Jakarta Sans", Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(gymName, 146, 62);
+    ctx.fillStyle = '#93ACC9';
+    ctx.font = '500 17px Inter, sans-serif';
+    ctx.fillText('Comprobante de pago', 146, 98);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '700 18px "Plus Jakarta Sans", Inter, sans-serif';
+    ctx.fillText(`Folio ${payment.id}`, W - 56, 68);
+    ctx.fillStyle = '#93ACC9';
+    ctx.font = '500 16px Inter, sans-serif';
+    ctx.fillText(formatDateHuman(payment.date), W - 56, 96);
+
+    // Detail rows
+    let y = 192;
+    rows.forEach(([label, value]) => {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#475A75';
+      ctx.font = '500 19px Inter, sans-serif';
+      ctx.fillText(label, 58, y);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#0F1E36';
+      ctx.font = '600 19px Inter, sans-serif';
+      const clipped = String(value).length > 34 ? String(value).slice(0, 33) + '…' : String(value);
+      ctx.fillText(clipped, W - 58, y);
+
+      y += 46;
+    });
+
+    // Totals box
+    y += 10;
+    drawRoundedRect(ctx, 56, y, W - 112, 136, 14);
+    ctx.fillStyle = '#F4F8FD';
+    ctx.fill();
+    ctx.strokeStyle = '#CFE0F2';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#475A75';
+    ctx.font = '600 20px Inter, sans-serif';
+    ctx.fillText('Monto pagado', 80, y + 28);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#137850';
+    ctx.font = '800 34px "Plus Jakarta Sans", Inter, sans-serif';
+    ctx.fillText(formatCurrency(payment.amount), W - 80, y + 20);
+
+    ctx.strokeStyle = '#CFE0F2';
+    ctx.beginPath();
+    ctx.moveTo(80, y + 78);
+    ctx.lineTo(W - 80, y + 78);
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#475A75';
+    ctx.font = '500 18px Inter, sans-serif';
+    ctx.fillText('Saldo pendiente', 80, y + 95);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = bal > 0 ? '#C52B2B' : '#137850';
+    ctx.font = '700 19px "Plus Jakarta Sans", Inter, sans-serif';
+    ctx.fillText(bal > 0 ? `${formatCurrency(bal)} por cobrar` : '$0 · Al corriente', W - 80, y + 94);
+
+    // Footer
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#6C809C';
+    ctx.font = '500 16px Inter, sans-serif';
+    ctx.fillText(`¡Gracias por entrenar en ${gymName}! · Conserva este comprobante.`, W / 2, H - 64);
+
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      triggerBlobDownload(blob, `Recibo_${payment.id}_${payment.date || todayISO()}.png`);
+      showToast(`Comprobante descargado: Recibo_${payment.id}.png`);
+    }, 'image/png');
   }
 
   // --------------------------------------------------------------------------
@@ -1421,17 +1711,21 @@
                 <th>Concepto</th>
                 <th>Método</th>
                 <th class="num">Monto</th>
+                <th class="num">Recibo</th>
               </tr>
             </thead>
             <tbody>
               ${history.length === 0
-                ? '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:20px;">Sin pagos registrados aún.</td></tr>'
+                ? '<tr><td colspan="5" style="text-align:center;color:var(--ink-muted);padding:20px;">Sin pagos registrados aún.</td></tr>'
                 : history.map((p) => `
                   <tr>
                     <td class="tabular">${formatDateHuman(p.date)}</td>
                     <td>${escapeHtml(p.concept || 'Mensualidad')}</td>
                     <td>${escapeHtml(p.method || 'Efectivo')}</td>
                     <td class="num" style="font-weight:700;color:var(--status-ok);">${formatCurrency(p.amount)}</td>
+                    <td class="num">
+                      <button type="button" class="btn btn-ghost btn-sm" data-open-receipt="${escapeHtml(p.id)}">Ver</button>
+                    </td>
                   </tr>
                 `).join('')}
             </tbody>
@@ -1821,6 +2115,11 @@
       renderIngresos();
     });
     document.getElementById('payments-history-body').addEventListener('click', async (e) => {
+      const receiptBtn = e.target.closest('[data-open-receipt]');
+      if (receiptBtn) {
+        openReceiptModal(receiptBtn.dataset.openReceipt);
+        return;
+      }
       const btn = e.target.closest('[data-delete-payment]');
       if (!btn) return;
       const payId = btn.dataset.deletePayment;
@@ -1830,6 +2129,31 @@
       await persistState();
       renderIngresos();
       showToast('Registro de pago eliminado.');
+    });
+
+    // Receipt actions (open from detail modal, print/PDF, PNG download, copy text)
+    document.getElementById('modal-detail-body').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-open-receipt]');
+      if (!btn) return;
+      closeModal('modal-detail');
+      openReceiptModal(btn.dataset.openReceipt);
+    });
+    document.getElementById('btn-print-receipt').addEventListener('click', () => {
+      global.print();
+    });
+    document.getElementById('btn-download-receipt-png').addEventListener('click', () => {
+      if (activeReceiptPayment) downloadReceiptAsPng(activeReceiptPayment);
+    });
+    document.getElementById('btn-copy-receipt-text').addEventListener('click', () => {
+      if (!activeReceiptPayment) return;
+      const text = buildReceiptPlainText(activeReceiptPayment);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast('Comprobante copiado listo para pegar en WhatsApp.'))
+          .catch(() => showToast('No se pudo copiar automáticamente.', 'error'));
+      } else {
+        showToast('Comprobante listo para copiar.');
+      }
     });
 
     // Member form & photo controls
