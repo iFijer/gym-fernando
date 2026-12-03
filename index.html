@@ -842,6 +842,27 @@
     </div>
   </div>
 
+  <!-- ======================== MODAL: CONFIRMAR CIERRE SIN GUARDAR ======================== -->
+  <div class="modal-backdrop" id="modal-confirm-close" style="z-index: 140;" role="alertdialog" aria-modal="true" aria-labelledby="confirm-close-title">
+    <div class="modal-dialog" style="max-width: 420px;">
+      <div class="modal-header">
+        <div>
+          <h2 id="confirm-close-title">¿Cerrar sin guardar?</h2>
+          <p>Ya llenaste algunos datos de este cliente.</p>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.89rem;color:var(--ink-secondary);line-height:1.55;">
+          Si cierras ahora se perderá la información que capturaste. ¿Deseas continuar llenando el registro o cerrar sin guardar?
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger-ghost" id="btn-confirm-discard-close">Sí, cerrar</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-keep-editing">Continuar llenando</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
 

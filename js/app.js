@@ -872,10 +872,42 @@
     if (el) el.classList.add('open');
   }
 
-  function closeModal(id) {
+  let memberFormSnapshot = '';
+
+  function getMemberFormSnapshot() {
+    return JSON.stringify({
+      fullName: (document.getElementById('member-fullname')?.value || '').trim(),
+      birthDate: document.getElementById('member-birthday')?.value || '',
+      age: (document.getElementById('member-age')?.value || '').trim(),
+      phone: (document.getElementById('member-phone')?.value || '').trim(),
+      plan: document.getElementById('member-plan')?.value || '',
+      fee: document.getElementById('member-fee')?.value || '',
+      expiration: document.getElementById('member-expiration')?.value || '',
+      initialPaid: document.getElementById('member-initial-paid')?.value || '',
+      pendingBalance: document.getElementById('member-pending-balance')?.value || '',
+      notes: (document.getElementById('member-notes')?.value || '').trim(),
+      photo: ui.draftPhoto || ''
+    });
+  }
+
+  function isMemberFormDirty() {
+    const modal = document.getElementById('modal-member');
+    if (!modal || !modal.classList.contains('open')) return false;
+    return getMemberFormSnapshot() !== memberFormSnapshot;
+  }
+
+  function closeModal(id, force) {
+    if (id === 'modal-member' && !force && isMemberFormDirty()) {
+      openModal('modal-confirm-close');
+      return;
+    }
     const el = document.getElementById(id);
     if (el) el.classList.remove('open');
-    if (id === 'modal-member') stopCamera();
+    if (id === 'modal-member') {
+      stopCamera();
+      const confirmEl = document.getElementById('modal-confirm-close');
+      if (confirmEl) confirmEl.classList.remove('open');
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1001,6 +1033,7 @@
 
     updatePhotoPreview(member ? member.photo : '');
     openModal('modal-member');
+    memberFormSnapshot = getMemberFormSnapshot();
     setTimeout(() => document.getElementById('member-fullname').focus(), 60);
   }
 
@@ -1087,7 +1120,7 @@
       );
     }
 
-    closeModal('modal-member');
+    closeModal('modal-member', true);
     await persistState();
     renderAll();
   }
@@ -2289,6 +2322,15 @@
       showToast('Todos los datos locales fueron borrados.');
     });
 
+    // Unsaved-changes confirm dialog buttons
+    document.getElementById('btn-confirm-keep-editing').addEventListener('click', () => {
+      closeModal('modal-confirm-close', true);
+    });
+    document.getElementById('btn-confirm-discard-close').addEventListener('click', () => {
+      closeModal('modal-confirm-close', true);
+      closeModal('modal-member', true);
+    });
+
     // Close modals via close buttons, backdrop click, or Escape key
     document.addEventListener('click', (e) => {
       const closeBtn = e.target.closest('[data-close-modal]');
@@ -2297,11 +2339,20 @@
         return;
       }
       if (e.target.classList.contains('modal-backdrop')) {
+        if (e.target.id === 'modal-confirm-close') {
+          closeModal('modal-confirm-close', true);
+          return;
+        }
         closeModal(e.target.id);
       }
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        const confirmOpen = document.getElementById('modal-confirm-close');
+        if (confirmOpen && confirmOpen.classList.contains('open')) {
+          closeModal('modal-confirm-close', true);
+          return;
+        }
         document.querySelectorAll('.modal-backdrop.open').forEach((m) => closeModal(m.id));
       }
     });
