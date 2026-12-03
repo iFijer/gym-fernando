@@ -46,6 +46,8 @@
         photo: photos.carlos || '',
         joinDate: isoOffset(-152),
         expirationDate: isoOffset(2), // En 2 días -> aparece en Avisos
+        planId: 'mensualidad',
+        planName: 'Mensualidad',
         monthlyFee: 650,
         pendingBalance: 0,
         notes: 'Entrena por las mañanas (7:00 AM). Plan pesas + cardio.'
@@ -59,6 +61,8 @@
         photo: photos.valeria || '',
         joinDate: isoOffset(-210),
         expirationDate: isoOffset(21), // Activa
+        planId: 'mensualidad',
+        planName: 'Mensualidad',
         monthlyFee: 650,
         pendingBalance: 0,
         notes: 'Clases grupales y zona funcional.'
@@ -72,6 +76,8 @@
         photo: photos.diego || '',
         joinDate: isoOffset(-124),
         expirationDate: isoOffset(0), // Vence hoy -> aparece en Avisos
+        planId: 'mensualidad',
+        planName: 'Mensualidad',
         monthlyFee: 700,
         pendingBalance: 250, // Ejemplo de saldo pendiente
         notes: 'Incluye locker personal #14. Quedó a deber $250 del mes pasado.'
@@ -85,6 +91,8 @@
         photo: photos.sofia || '',
         joinDate: isoOffset(-95),
         expirationDate: isoOffset(5), // En 5 días -> aparece en Avisos
+        planId: 'estudiante',
+        planName: 'Estudiante',
         monthlyFee: 550,
         pendingBalance: 150, // Ejemplo de saldo pendiente
         notes: 'Tarifa estudiante vigente.'
@@ -98,6 +106,8 @@
         photo: photos.roberto || '',
         joinDate: isoOffset(-185),
         expirationDate: isoOffset(-2), // Vencido hace 2 días -> aparece en Avisos
+        planId: 'mensualidad',
+        planName: 'Mensualidad',
         monthlyFee: 650,
         pendingBalance: 0,
         notes: 'Entrenamiento de fuerza y movilidad.'
@@ -111,6 +121,8 @@
         photo: photos.andrea || '',
         joinDate: isoOffset(-64),
         expirationDate: isoOffset(26), // Activa
+        planId: 'estudiante',
+        planName: 'Estudiante',
         monthlyFee: 550,
         pendingBalance: 0,
         notes: 'Tarifa estudiante. Horario vespertino.'

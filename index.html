@@ -201,6 +201,16 @@
                 <button type="button" class="filter-pill" data-filter="balance" id="filter-pill-balance">Con saldo</button>
               </div>
 
+              <div class="plan-filter-wrap" id="plan-filter-wrap">
+                <div class="filter-group">
+                  <button type="button" class="filter-pill plan-filter-btn" id="btn-plan-filter" aria-haspopup="listbox" aria-expanded="false">
+                    <span id="btn-plan-filter-label">Por membresía</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                  </button>
+                </div>
+                <div class="plan-dropdown-menu" id="plan-dropdown-menu" role="listbox" aria-label="Filtrar por tipo de membresía"></div>
+              </div>
+
               <div class="filter-group" id="member-view-toggle" role="group" aria-label="Modo de visualización">
                 <button type="button" class="filter-pill active" data-mode="grid">Tarjetas</button>
                 <button type="button" class="filter-pill" data-mode="table">Tabla</button>
@@ -553,6 +563,13 @@
                 <option value="Transferencia">Transferencia</option>
                 <option value="Tarjeta">Tarjeta</option>
               </select>
+            </div>
+
+            <div class="form-field full">
+              <div class="debt-live-alert" id="member-debt-alert" role="status">
+                <span><strong>Tiene un adeudo pendiente:</strong> el pago de hoy es menor al monto del plan.</span>
+                <strong id="member-debt-alert-amount">$0</strong>
+              </div>
             </div>
 
             <div class="form-field" id="edit-balance-wrap" style="display:none;">

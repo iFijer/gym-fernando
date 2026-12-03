@@ -1264,6 +1264,7 @@ img {
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
+  flex-shrink: 0;
 }
 
 .modal-header h2 {
@@ -1293,9 +1294,20 @@ img {
   color: var(--ink-primary);
 }
 
+.modal-dialog > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .modal-body {
   padding: 20px 24px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .modal-footer {
@@ -1306,6 +1318,127 @@ img {
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Membership Filter Dropdown ("Por membresía") */
+.plan-filter-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.plan-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plan-filter-btn svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 150ms ease;
+}
+
+.plan-filter-wrap.open .plan-filter-btn svg {
+  transform: rotate(180deg);
+}
+
+.plan-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 245px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 6px;
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plan-filter-wrap.open .plan-dropdown-menu {
+  display: flex;
+  animation: popModal 140ms var(--ease-out);
+}
+
+.plan-dropdown-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 8px 11px;
+  border-radius: var(--radius-xs);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.plan-dropdown-item:hover {
+  background: var(--bg-surface-subtle);
+}
+
+.plan-dropdown-item.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.plan-dropdown-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: #E6EFFA;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-dropdown-item.active .plan-dropdown-count {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.plan-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* Live Debt Alert in New Client Form */
+.debt-live-alert {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--status-danger-bg);
+  border: 1px solid #F5C2C2;
+  color: #9E1F1F;
+  font-size: 0.85rem;
+}
+
+.debt-live-alert.visible {
+  display: flex;
+}
+
+.debt-live-alert strong {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Forms */

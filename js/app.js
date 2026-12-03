@@ -14,7 +14,8 @@
   const ui = {
     activeView: 'clientes',
     memberSearch: '',
-    memberFilter: 'all', // all | active | expiring | expired
+    memberFilter: 'all', // all | active | expiring | expired | balance
+    memberPlanFilter: 'all', // all | planId
     memberViewMode: 'grid', // grid | table
     alertFilter: 'all', // all | soon | overdue
     birthdayMonth: new Date().getMonth(), // 0..11
@@ -418,18 +419,74 @@
   // --------------------------------------------------------------------------
   // View 1: Clientes
   // --------------------------------------------------------------------------
+  function resolveMemberPlan(member) {
+    const plans = getPlans();
+    if (member && member.planId) {
+      const byId = plans.find((p) => p.id === member.planId);
+      if (byId) return byId;
+    }
+    if (member && member.planName) {
+      const byName = plans.find((p) => p.name.toLowerCase() === member.planName.toLowerCase());
+      if (byName) return byName;
+    }
+    return plans.find((p) => p.id === 'mensualidad') || plans[0];
+  }
+
+  function renderPlanFilterMenu() {
+    const menu = document.getElementById('plan-dropdown-menu');
+    const btn = document.getElementById('btn-plan-filter');
+    const lbl = document.getElementById('btn-plan-filter-label');
+    if (!menu || !btn || !lbl) return;
+
+    const plans = getPlans();
+    const counts = new Map();
+    state.members.forEach((m) => {
+      const pid = resolveMemberPlan(m).id;
+      counts.set(pid, (counts.get(pid) || 0) + 1);
+    });
+
+    const selectedPlan = ui.memberPlanFilter !== 'all'
+      ? plans.find((p) => p.id === ui.memberPlanFilter)
+      : null;
+
+    btn.classList.toggle('active', Boolean(selectedPlan));
+    lbl.textContent = selectedPlan
+      ? `Membresía: ${selectedPlan.name}`
+      : 'Por membresía';
+
+    menu.innerHTML = `
+      <button type="button" class="plan-dropdown-item ${ui.memberPlanFilter === 'all' ? 'active' : ''}" data-select-plan="all" role="option" aria-selected="${ui.memberPlanFilter === 'all'}">
+        <span>Todas las membresías</span>
+        <span class="plan-dropdown-count">${state.members.length}</span>
+      </button>
+      ${plans.map((p) => {
+        const cnt = counts.get(p.id) || 0;
+        const active = ui.memberPlanFilter === p.id;
+        return `
+          <button type="button" class="plan-dropdown-item ${active ? 'active' : ''}" data-select-plan="${escapeHtml(p.id)}" role="option" aria-selected="${active}">
+            <span>${escapeHtml(p.name)}</span>
+            <span class="plan-dropdown-count">${cnt}</span>
+          </button>
+        `;
+      }).join('')}
+    `;
+  }
+
   function getFilteredMembers() {
     const query = ui.memberSearch.trim().toLowerCase();
     return state.members
-      .map((m) => ({ member: m, status: getMemberStatus(m) }))
-      .filter(({ member, status }) => {
+      .map((m) => ({ member: m, status: getMemberStatus(m), plan: resolveMemberPlan(m) }))
+      .filter(({ member, status, plan }) => {
         if (ui.memberFilter === 'balance') {
           if ((Number(member.pendingBalance) || 0) <= 0) return false;
         } else if (ui.memberFilter !== 'all' && status.key !== ui.memberFilter) {
           return false;
         }
+        if (ui.memberPlanFilter !== 'all' && plan.id !== ui.memberPlanFilter) {
+          return false;
+        }
         if (query) {
-          const hay = `${member.fullName} ${member.phone || ''} ${member.id}`.toLowerCase();
+          const hay = `${member.fullName} ${member.phone || ''} ${member.id} ${plan.name}`.toLowerCase();
           if (!hay.includes(query)) return false;
         }
         return true;
@@ -438,6 +495,7 @@
   }
 
   function renderClientes() {
+    renderPlanFilterMenu();
     const list = getFilteredMembers();
     const gridEl = document.getElementById('members-grid');
     const tableWrap = document.getElementById('members-table-wrap');
@@ -456,7 +514,7 @@
     if (ui.memberViewMode === 'grid') {
       gridEl.style.display = 'grid';
       tableWrap.style.display = 'none';
-      gridEl.innerHTML = list.map(({ member, status }) => {
+      gridEl.innerHTML = list.map(({ member, status, plan }) => {
         const pct = Math.max(0, Math.min(100, Math.round((Math.max(0, status.days) / 30) * 100)));
         const balance = Math.max(0, Number(member.pendingBalance) || 0);
         return `
@@ -467,6 +525,7 @@
                 <div class="member-name">${escapeHtml(member.fullName)}</div>
                 <div class="member-meta">
                   <span class="badge ${status.badgeClass}">${status.key === 'active' ? 'Activo' : status.key === 'expiring' ? 'Por vencer' : 'Vencido'}</span>
+                  <span class="plan-chip">${escapeHtml(plan.name)}</span>
                   <span>${escapeHtml(member.age)} años</span>
                   ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : ''}
                 </div>
@@ -985,6 +1044,30 @@
       .join('');
   }
 
+  function updateMemberDebtAlert() {
+    const alertEl = document.getElementById('member-debt-alert');
+    const amountEl = document.getElementById('member-debt-alert-amount');
+    if (!alertEl || !amountEl) return;
+
+    const isEdit = Boolean(document.getElementById('member-id').value);
+    const recordInitial = document.getElementById('member-record-initial-payment').checked;
+    if (isEdit || !recordInitial) {
+      alertEl.classList.remove('visible');
+      return;
+    }
+
+    const planFee = Math.max(0, Number(document.getElementById('member-fee').value) || 0);
+    const paidToday = Math.max(0, Number(document.getElementById('member-initial-paid').value) || 0);
+    const debt = planFee - paidToday;
+
+    if (debt > 0) {
+      amountEl.textContent = `Adeudo: ${formatCurrency(debt)}`;
+      alertEl.classList.add('visible');
+    } else {
+      alertEl.classList.remove('visible');
+    }
+  }
+
   function openMemberModal(memberId) {
     const isEdit = Boolean(memberId);
     const member = isEdit ? state.members.find((m) => m.id === memberId) : null;
@@ -1032,8 +1115,11 @@
     document.getElementById('member-pending-balance').value = member ? (Number(member.pendingBalance) || 0) : 0;
 
     updatePhotoPreview(member ? member.photo : '');
+    updateMemberDebtAlert();
     openModal('modal-member');
     memberFormSnapshot = getMemberFormSnapshot();
+    const modalBody = document.querySelector('#modal-member .modal-body');
+    if (modalBody) modalBody.scrollTop = 0;
     setTimeout(() => document.getElementById('member-fullname').focus(), 60);
   }
 
@@ -2049,6 +2135,30 @@
       );
       renderClientes();
     });
+    // Por membresía dropdown toggle & selection
+    const planFilterWrap = document.getElementById('plan-filter-wrap');
+    const btnPlanFilter = document.getElementById('btn-plan-filter');
+    btnPlanFilter.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !planFilterWrap.classList.contains('open');
+      planFilterWrap.classList.toggle('open', willOpen);
+      btnPlanFilter.setAttribute('aria-expanded', String(willOpen));
+    });
+    document.getElementById('plan-dropdown-menu').addEventListener('click', (e) => {
+      const item = e.target.closest('[data-select-plan]');
+      if (!item) return;
+      ui.memberPlanFilter = item.dataset.selectPlan;
+      planFilterWrap.classList.remove('open');
+      btnPlanFilter.setAttribute('aria-expanded', 'false');
+      renderClientes();
+    });
+    document.addEventListener('click', (e) => {
+      if (planFilterWrap.classList.contains('open') && !planFilterWrap.contains(e.target)) {
+        planFilterWrap.classList.remove('open');
+        btnPlanFilter.setAttribute('aria-expanded', 'false');
+      }
+    });
+
     document.getElementById('member-view-toggle').addEventListener('click', (e) => {
       const pill = e.target.closest('.filter-pill[data-mode]');
       if (!pill) return;
@@ -2201,6 +2311,7 @@
       const show = e.target.checked ? 'flex' : 'none';
       document.getElementById('initial-paid-wrap').style.display = show;
       document.getElementById('initial-method-wrap').style.display = show;
+      updateMemberDebtAlert();
     });
     document.getElementById('member-plan').addEventListener('change', (e) => {
       const plan = getPlans().find((p) => p.id === e.target.value);
@@ -2210,12 +2321,15 @@
         document.getElementById('member-initial-paid').value = plan.price;
         document.getElementById('member-expiration').value = applyPlanDurationISO(todayISO(), plan);
       }
+      updateMemberDebtAlert();
     });
     document.getElementById('member-fee').addEventListener('input', (e) => {
       if (!document.getElementById('member-id').value) {
         document.getElementById('member-initial-paid').value = e.target.value;
       }
+      updateMemberDebtAlert();
     });
+    document.getElementById('member-initial-paid').addEventListener('input', updateMemberDebtAlert);
     document.getElementById('member-photo-file').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -2379,6 +2493,11 @@
           }
           if (m.pendingBalance === undefined) {
             m.pendingBalance = ref.pendingBalance || 0;
+            updated = true;
+          }
+          if (!m.planId && ref.planId) {
+            m.planId = ref.planId;
+            m.planName = ref.planName;
             updated = true;
           }
         });
