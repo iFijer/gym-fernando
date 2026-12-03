@@ -624,17 +624,23 @@
     if (ui.memberViewMode === 'grid') {
       gridEl.style.display = 'grid';
       tableWrap.style.display = 'none';
+      const nowDate = new Date();
+      const todayM = nowDate.getMonth();
+      const todayD = nowDate.getDate();
       gridEl.innerHTML = list.map(({ member, status, plan }) => {
         const pct = Math.max(0, Math.min(100, Math.round((Math.max(0, status.days) / 30) * 100)));
         const balance = Math.max(0, Number(member.pendingBalance) || 0);
+        const bDate = parseISODate(member.birthDate);
+        const isBdayToday = Boolean(bDate && bDate.getMonth() === todayM && bDate.getDate() === todayD);
         return `
-          <article class="member-card" data-member-id="${escapeHtml(member.id)}">
+          <article class="member-card ${isBdayToday ? 'is-birthday-today' : ''}" data-member-id="${escapeHtml(member.id)}">
             <div class="member-card-top">
               ${renderAvatarHtml(member)}
               <div class="member-identity">
                 <div class="member-name">${escapeHtml(member.fullName)}</div>
                 <div class="member-meta">
                   <span class="badge ${status.badgeClass}">${status.key === 'active' ? 'Activo' : status.key === 'expiring' ? 'Por vencer' : 'Vencido'}</span>
+                  ${isBdayToday ? '<span class="badge badge-birthday-pill">🎂 ¡Cumple hoy!</span>' : ''}
                   <span class="plan-chip">${escapeHtml(plan.name)}</span>
                   <span>${escapeHtml(member.age)} años</span>
                   ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : ''}
@@ -778,7 +784,7 @@
     const itemMonthName = fullMonths[monthIdx] || '';
     let timingBadge = '';
     if (isToday) {
-      timingBadge = '<span class="badge badge-birthday" style="align-self:flex-start;">¡Hoy es su cumpleaños!</span>';
+      timingBadge = '<span class="badge badge-birthday" style="align-self:flex-start;">🎉 ¡Hoy es su cumpleaños!</span>';
     } else if (diffDays !== null && diffDays > 0) {
       timingBadge = `<span class="badge badge-ok" style="align-self:flex-start;">${diffDays === 1 ? 'Mañana' : `En ${diffDays} días`}</span>`;
     } else if (diffDays !== null && diffDays < 0) {
@@ -916,12 +922,20 @@
           html += `
             <div class="birthday-month-group-header ${isCur ? 'is-current-month' : ''}">
               <span>${fullMonths[item.monthIdx]}${isCur ? ' · Mes actual' : ''}</span>
-              <span class="birthday-month-group-count">${countInMonth} ${countInMonth === 1 ? 'cumpleaños' : 'cumpleaños'}</span>
+              <span class="birthday-month-group-count">${countInMonth} cumpleaños</span>
             </div>
           `;
         }
         html += renderBirthdayRowHtml(item, shortMonths, fullMonths);
       });
+      const withoutBday = state.members.filter((m) => !parseISODate(m.birthDate)).length;
+      if (withoutBday > 0) {
+        html += `
+          <div class="birthday-missing-note">
+            Nota: ${withoutBday} ${withoutBday === 1 ? 'cliente todavía no tiene' : 'clientes todavía no tienen'} fecha de cumpleaños registrada. Puedes agregarla editando su ficha en <strong>Clientes</strong>.
+          </div>
+        `;
+      }
       listEl.innerHTML = html;
     } else {
       listEl.innerHTML = matches.map((item) => renderBirthdayRowHtml(item, shortMonths, fullMonths)).join('');
