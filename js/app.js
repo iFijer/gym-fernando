@@ -21,6 +21,7 @@
     selectedYear: new Date().getFullYear(),
     selectedMonth: null, // null | 0..11
     draftPhoto: '',
+    draftGymLogo: '',
     cameraStream: null,
     chart: null,
     demoBannerDismissed: false
@@ -256,10 +257,39 @@
   // --------------------------------------------------------------------------
   // Master Render
   // --------------------------------------------------------------------------
-  function renderAll() {
+  const DEFAULT_BRAND_SVG =
+    '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />' +
+    '</svg>';
+  const DEFAULT_FAVICON_HREF =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%231D63DC'/%3E%3Cpath d='M9 14v8m3-10v12m12-12v12m3-10v8M12 18h12' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E";
+
+  function renderGymBrand() {
     const gymName = (state.settings && state.settings.gymName) || 'Gym Fernando';
+    const gymLogo = (state.settings && state.settings.gymLogo) || '';
+
     document.getElementById('sidebar-gym-name').textContent = gymName;
     document.title = `${gymName} — Control Local de Clientes, Pagos e Ingresos`;
+
+    const mark = document.getElementById('sidebar-brand-mark');
+    if (mark) {
+      if (gymLogo) {
+        mark.classList.add('has-logo');
+        mark.innerHTML = `<img src="${gymLogo}" alt="Logo de ${escapeHtml(gymName)}" />`;
+      } else {
+        mark.classList.remove('has-logo');
+        mark.innerHTML = DEFAULT_BRAND_SVG;
+      }
+    }
+
+    const favicon = document.getElementById('app-favicon');
+    if (favicon) {
+      favicon.href = gymLogo || DEFAULT_FAVICON_HREF;
+    }
+  }
+
+  function renderAll() {
+    renderGymBrand();
 
     // Demo banner visibility
     const demoBanner = document.getElementById('demo-banner');
@@ -684,7 +714,7 @@
       }
       const isSelected = ui.selectedMonth === idx;
       return `
-        <tr data-month-row="${idx}" style="cursor:pointer;${isSelected ? 'background:#FCEEE9;' : ''}">
+        <tr data-month-row="${idx}" style="cursor:pointer;${isSelected ? 'background:#E5EFFD;' : ''}">
           <td style="font-weight:${isSelected ? '700' : '500'};">${GymApp.FULL_MONTHS[idx]}</td>
           <td class="num">${m.count}</td>
           <td class="num" style="font-weight:600;">${formatCurrency(m.total)}</td>
@@ -1205,6 +1235,7 @@
         isDemo: false,
         settings: {
           gymName: (parsed.settings && parsed.settings.gymName) || 'Gym Fernando',
+          gymLogo: (parsed.settings && parsed.settings.gymLogo) || '',
           defaultMonthlyFee: Number(parsed.settings && parsed.settings.defaultMonthlyFee) || 650,
           alertDays: Number(parsed.settings && parsed.settings.alertDays) || 7,
           currencySymbol: (parsed.settings && parsed.settings.currencySymbol) || '$'
@@ -1225,17 +1256,55 @@
   // --------------------------------------------------------------------------
   // Settings Modal
   // --------------------------------------------------------------------------
+  function compressLogoToDataUrl(imgSource, maxDim) {
+    const srcW = imgSource.naturalWidth || imgSource.width || 1;
+    const srcH = imgSource.naturalHeight || imgSource.height || 1;
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const w = Math.max(1, Math.round(srcW * scale));
+    const h = Math.max(1, Math.round(srcH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(imgSource, 0, 0, w, h);
+    // Use PNG so transparent gym logos stay crisp with zero background box
+    return canvas.toDataURL('image/png');
+  }
+
+  function updateSettingsLogoPreview(dataUrl) {
+    ui.draftGymLogo = dataUrl || '';
+    const box = document.getElementById('settings-logo-preview');
+    const removeBtn = document.getElementById('btn-remove-gym-logo');
+    if (!box) return;
+    if (ui.draftGymLogo) {
+      box.style.background = '#FFFFFF';
+      box.style.padding = '4px';
+      box.innerHTML = `<img src="${ui.draftGymLogo}" alt="Vista previa del logo" style="width:100%;height:100%;object-fit:contain;" />`;
+      if (removeBtn) removeBtn.style.display = 'inline-flex';
+    } else {
+      box.style.background = 'var(--accent)';
+      box.style.color = '#FFFFFF';
+      box.style.padding = '0';
+      box.innerHTML = DEFAULT_BRAND_SVG;
+      if (removeBtn) removeBtn.style.display = 'none';
+    }
+  }
+
   function openSettingsModal() {
     document.getElementById('set-gym-name').value = state.settings.gymName || 'Gym Fernando';
     document.getElementById('set-default-fee').value = state.settings.defaultMonthlyFee || 650;
     document.getElementById('set-alert-days').value = state.settings.alertDays || 7;
     document.getElementById('set-currency').value = state.settings.currencySymbol || '$';
+    const fileInput = document.getElementById('set-gym-logo-file');
+    if (fileInput) fileInput.value = '';
+    updateSettingsLogoPreview(state.settings.gymLogo || '');
     openModal('modal-settings');
   }
 
   async function handleSaveSettings(e) {
     e.preventDefault();
     state.settings.gymName = document.getElementById('set-gym-name').value.trim() || 'Gym Fernando';
+    state.settings.gymLogo = ui.draftGymLogo || '';
     state.settings.defaultMonthlyFee = Math.max(0, Number(document.getElementById('set-default-fee').value) || 0);
     state.settings.alertDays = Math.max(1, Math.min(30, parseInt(document.getElementById('set-alert-days').value, 10) || 7));
     state.settings.currencySymbol = document.getElementById('set-currency').value.trim() || '$';
@@ -1489,6 +1558,24 @@
 
     // Settings modal events
     document.getElementById('form-settings').addEventListener('submit', handleSaveSettings);
+    document.getElementById('set-gym-logo-file').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const optimized = compressLogoToDataUrl(img, 192);
+          updateSettingsLogoPreview(optimized);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('btn-remove-gym-logo').addEventListener('click', () => {
+      document.getElementById('set-gym-logo-file').value = '';
+      updateSettingsLogoPreview('');
+    });
     document.getElementById('btn-load-demo').addEventListener('click', async () => {
       const ok = global.confirm('¿Cargar los datos de demostración? Esto reemplazará los datos actuales.');
       if (!ok) return;

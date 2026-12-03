@@ -144,14 +144,14 @@
         const val = niceMax * (1 - ratio);
         const y = pad.top + plotH * ratio;
 
-        ctx.strokeStyle = i === ticks ? '#D4CEC3' : '#ECE8E0';
+        ctx.strokeStyle = i === ticks ? '#B5CCE5' : '#DCE8F6';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(pad.left, Math.round(y) + 0.5);
         ctx.lineTo(pad.left + plotW, Math.round(y) + 0.5);
         ctx.stroke();
 
-        ctx.fillStyle = '#7C8492';
+        ctx.fillStyle = '#6C809C';
         ctx.fillText(this._compactCurrency(val), pad.left - 10, y);
       }
 
@@ -166,7 +166,7 @@
         const avgY = pad.top + plotH - (avg / niceMax) * plotH;
         ctx.save();
         ctx.setLineDash([5, 5]);
-        ctx.strokeStyle = '#6B7280';
+        ctx.strokeStyle = '#64748B';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(pad.left, avgY);
@@ -194,15 +194,15 @@
 
         // Bar fill
         if (item.total <= 0) {
-          ctx.fillStyle = isHovered ? '#D8D3C9' : '#ECE8E0';
+          ctx.fillStyle = isHovered ? '#C7DAF0' : '#DCE8F6';
         } else if (isSelected) {
-          ctx.fillStyle = '#17191E';
+          ctx.fillStyle = '#0D2240';
         } else if (isHovered) {
-          ctx.fillStyle = '#BA3B1D';
+          ctx.fillStyle = '#154EB3';
         } else if (isDimmed) {
-          ctx.fillStyle = 'rgba(214, 73, 40, 0.32)';
+          ctx.fillStyle = 'rgba(29, 99, 220, 0.30)';
         } else {
-          ctx.fillStyle = '#D64928';
+          ctx.fillStyle = '#1D63DC';
         }
 
         this._roundTopRect(ctx, x, y, barW, barH, Math.min(6, barW / 2));
