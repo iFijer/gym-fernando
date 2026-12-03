@@ -1,13 +1,13 @@
 /* ==========================================================================
-   Gym Fernando — Interactive Floating Bokeh Orbs Background
-   Delicate translucent light-blue glass orbs that drift smoothly in all
-   directions when idle and flow organically with cursor movement.
+   Gym Fernando — Interactive Geometric Particle Constellation Background
+   Delicate blue particle nodes linked by fine geometric lines that drift
+   freely in all directions when idle and connect/flow smoothly with cursor.
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
-  function initOrbsBackground() {
+  function initParticlesBackground() {
     const canvas = document.getElementById('bg-orbs-canvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -19,7 +19,7 @@
     let width = 0;
     let height = 0;
     let dpr = 1;
-    let orbs = [];
+    let particles = [];
     let rafId = null;
 
     const pointer = {
@@ -31,32 +31,26 @@
       lastMoveTime: 0
     };
 
-    const PALETTE = [
-      { mid: 'rgba(59, 130, 246, 0.30)', edge: 'rgba(29, 99, 220, 0.08)', rim: 'rgba(255, 255, 255, 0.72)' },
-      { mid: 'rgba(14, 165, 233, 0.28)', edge: 'rgba(2, 132, 199, 0.07)', rim: 'rgba(255, 255, 255, 0.68)' },
-      { mid: 'rgba(96, 165, 250, 0.34)', edge: 'rgba(59, 130, 246, 0.08)', rim: 'rgba(255, 255, 255, 0.80)' }
-    ];
+    const LINK_DIST = 135;
+    const MOUSE_LINK_DIST = 165;
 
-    function createOrb(randomPos) {
-      const r = 4 + Math.random() * 8.5; // Small, delicate orbs (4px - 12.5px)
+    function createParticle() {
       const angle = Math.random() * Math.PI * 2;
-      const baseSpeed = 0.32 + Math.random() * 0.52;
-      const tone = PALETTE[Math.floor(Math.random() * PALETTE.length)];
-
+      const baseSpeed = 0.28 + Math.random() * 0.45;
+      const radius = 1.6 + Math.random() * 1.9;
       return {
-        x: randomPos ? Math.random() * width : width * 0.5,
-        y: randomPos ? Math.random() * height : height * 0.5,
-        r,
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: radius,
         baseSpeed,
         angle,
-        turnRate: (Math.random() - 0.5) * 0.014,
+        turnRate: (Math.random() - 0.5) * 0.01,
         vx: Math.cos(angle) * baseSpeed,
         vy: Math.sin(angle) * baseSpeed,
         boostX: 0,
         boostY: 0,
         phase: Math.random() * Math.PI * 2,
-        alpha: 0.72 + Math.random() * 0.28,
-        tone
+        tone: Math.random() < 0.65 ? '29, 99, 220' : '14, 165, 233'
       };
     }
 
@@ -70,14 +64,13 @@
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Adaptive orb count based on viewport area
-      const targetCount = Math.max(40, Math.min(88, Math.round((width * height) / 15500)));
-      if (orbs.length === 0) {
-        orbs = Array.from({ length: targetCount }, () => createOrb(true));
-      } else if (orbs.length < targetCount) {
-        while (orbs.length < targetCount) orbs.push(createOrb(true));
-      } else if (orbs.length > targetCount) {
-        orbs.length = targetCount;
+      const targetCount = Math.max(42, Math.min(92, Math.round((width * height) / 14500)));
+      if (particles.length === 0) {
+        particles = Array.from({ length: targetCount }, createParticle);
+      } else if (particles.length < targetCount) {
+        while (particles.length < targetCount) particles.push(createParticle());
+      } else if (particles.length > targetCount) {
+        particles.length = targetCount;
       }
 
       if (reduceMotion) drawFrame();
@@ -88,9 +81,8 @@
       if (pointer.active) {
         const dx = clientX - pointer.x;
         const dy = clientY - pointer.y;
-        // Smooth capped cursor velocity for fluid current push
-        pointer.vx = Math.max(-28, Math.min(28, pointer.vx * 0.35 + dx * 0.65));
-        pointer.vy = Math.max(-28, Math.min(28, pointer.vy * 0.35 + dy * 0.65));
+        pointer.vx = Math.max(-24, Math.min(24, pointer.vx * 0.35 + dx * 0.65));
+        pointer.vy = Math.max(-24, Math.min(24, pointer.vy * 0.35 + dy * 0.65));
       }
       pointer.x = clientX;
       pointer.y = clientY;
@@ -117,83 +109,97 @@
         pointer.vy *= 0.88;
       }
 
-      const influenceRadius = 185;
       const pointerSpeed = Math.hypot(pointer.vx, pointer.vy);
 
-      for (let i = 0; i < orbs.length; i++) {
-        const o = orbs[i];
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
 
-        // Gentle omni-directional wander so orbs drift freely in all directions when idle
-        o.angle += o.turnRate + Math.sin(now * 0.0007 + o.phase) * 0.006;
-        const targetVx = Math.cos(o.angle) * o.baseSpeed;
-        const targetVy = Math.sin(o.angle) * o.baseSpeed;
-        o.vx += (targetVx - o.vx) * 0.04;
-        o.vy += (targetVy - o.vy) * 0.04;
+        // Organic omni-directional drift
+        p.angle += p.turnRate + Math.sin(now * 0.0006 + p.phase) * 0.005;
+        const targetVx = Math.cos(p.angle) * p.baseSpeed;
+        const targetVy = Math.sin(p.angle) * p.baseSpeed;
+        p.vx += (targetVx - p.vx) * 0.04;
+        p.vy += (targetVy - p.vy) * 0.04;
 
-        // Cursor fluid current: orbs near the cursor glide with the cursor's movement
+        // Smooth fluid follow when moving cursor near particles
         if (pointer.active && pointerSpeed > 0.15) {
-          const dx = o.x - pointer.x;
-          const dy = o.y - pointer.y;
+          const dx = p.x - pointer.x;
+          const dy = p.y - pointer.y;
           const dist = Math.hypot(dx, dy);
-          if (dist < influenceRadius) {
-            const falloff = Math.pow(1 - dist / influenceRadius, 1.6);
-            // Follow cursor direction (fluid wake) + subtle gentle spread if directly under cursor
-            o.boostX += pointer.vx * falloff * 0.11;
-            o.boostY += pointer.vy * falloff * 0.11;
-            if (dist > 1 && dist < 48) {
-              o.boostX += (dx / dist) * falloff * 0.35;
-              o.boostY += (dy / dist) * falloff * 0.35;
-            }
+          if (dist < MOUSE_LINK_DIST) {
+            const falloff = Math.pow(1 - dist / MOUSE_LINK_DIST, 1.5);
+            p.boostX += pointer.vx * falloff * 0.085;
+            p.boostY += pointer.vy * falloff * 0.085;
           }
         }
 
-        // Smooth damping back to calm autonomous motion
-        o.boostX *= 0.93;
-        o.boostY *= 0.93;
+        p.boostX *= 0.92;
+        p.boostY *= 0.92;
 
-        // Cap max boost speed for elegance
-        const maxBoost = 5.5;
-        const bMag = Math.hypot(o.boostX, o.boostY);
+        const maxBoost = 4.2;
+        const bMag = Math.hypot(p.boostX, p.boostY);
         if (bMag > maxBoost) {
-          o.boostX = (o.boostX / bMag) * maxBoost;
-          o.boostY = (o.boostY / bMag) * maxBoost;
+          p.boostX = (p.boostX / bMag) * maxBoost;
+          p.boostY = (p.boostY / bMag) * maxBoost;
         }
 
-        o.x += o.vx + o.boostX;
-        o.y += o.vy + o.boostY;
+        p.x += p.vx + p.boostX;
+        p.y += p.vy + p.boostY;
 
-        // Seamless wrap-around across all 4 screen edges
-        const pad = o.r + 12;
-        if (o.x < -pad) o.x = width + pad;
-        else if (o.x > width + pad) o.x = -pad;
-        if (o.y < -pad) o.y = height + pad;
-        else if (o.y > height + pad) o.y = -pad;
+        // Seamless edge wrap
+        const pad = 16;
+        if (p.x < -pad) p.x = width + pad;
+        else if (p.x > width + pad) p.x = -pad;
+        if (p.y < -pad) p.y = height + pad;
+        else if (p.y > height + pad) p.y = -pad;
       }
     }
 
     function drawFrame() {
       ctx.clearRect(0, 0, width, height);
 
-      for (let i = 0; i < orbs.length; i++) {
-        const o = orbs[i];
-        const gx = o.x - o.r * 0.32;
-        const gy = o.y - o.r * 0.32;
-        const grad = ctx.createRadialGradient(gx, gy, o.r * 0.08, o.x, o.y, o.r);
-        grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-        grad.addColorStop(0.55, o.tone.mid);
-        grad.addColorStop(1, o.tone.edge);
+      // Connecting lines between nearby particles
+      ctx.lineWidth = 1;
+      for (let i = 0; i < particles.length; i++) {
+        const a = particles[i];
+        for (let j = i + 1; j < particles.length; j++) {
+          const b = particles[j];
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < LINK_DIST * LINK_DIST) {
+            const alpha = (1 - Math.sqrt(distSq) / LINK_DIST) * 0.24;
+            ctx.strokeStyle = `rgba(29, 99, 220, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
 
-        ctx.save();
-        ctx.globalAlpha = o.alpha;
+        // Delicate connecting lines toward the mouse cursor
+        if (pointer.active) {
+          const mdx = a.x - pointer.x;
+          const mdy = a.y - pointer.y;
+          const mDistSq = mdx * mdx + mdy * mdy;
+          if (mDistSq < MOUSE_LINK_DIST * MOUSE_LINK_DIST) {
+            const mAlpha = (1 - Math.sqrt(mDistSq) / MOUSE_LINK_DIST) * 0.34;
+            ctx.strokeStyle = `rgba(29, 99, 220, ${mAlpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(pointer.x, pointer.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Draw crisp particle nodes
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        ctx.fillStyle = `rgba(${p.tone}, 0.48)`;
         ctx.beginPath();
-        ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
-        ctx.fillStyle = grad;
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.lineWidth = 0.85;
-        ctx.strokeStyle = o.tone.rim;
-        ctx.stroke();
-        ctx.restore();
       }
     }
 
@@ -205,9 +211,8 @@
       rafId = global.requestAnimationFrame(loop);
     }
 
-    // Expose tiny debug hook for automated motion tests
     global.GymApp = global.GymApp || {};
-    global.GymApp._getOrbsSnapshot = () => orbs.slice(0, 5).map((o) => ({ x: o.x, y: o.y }));
+    global.GymApp._getOrbsSnapshot = () => particles.slice(0, 5).map((p) => ({ x: p.x, y: p.y }));
 
     resize();
     global.addEventListener('resize', resize);
@@ -224,8 +229,8 @@
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initOrbsBackground);
+    document.addEventListener('DOMContentLoaded', initParticlesBackground);
   } else {
-    initOrbsBackground();
+    initParticlesBackground();
   }
 })(window);
