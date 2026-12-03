@@ -209,35 +209,144 @@
   }
 
   // --------------------------------------------------------------------------
-  // Persistence & Auto-Sync
+  // Persistence & Mandatory Persistent Excel Auto-Sync
   // --------------------------------------------------------------------------
-  async function persistState(silentAutoSync) {
-    await GymApp.DB.saveState(state);
+  let pendingAfterLinkAction = null;
 
-    // If user linked a local Excel file (e.g. inside Google Drive Desktop folder), update it automatically
-    const linked = GymApp.DB.getLinkedStatus();
-    if (linked.excelName) {
-      try {
-        const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
-        await GymApp.DB.writeLinkedExcel(blob);
-        const now = new Date();
-        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        updateSyncPill(`Sincronizado: ${linked.excelName}`, `Actualizado hoy ${hhmm}`, true);
-      } catch (err) {
-        if (!silentAutoSync) {
-          showToast('No se pudo actualizar el Excel vinculado. Usa "Descargar Excel".', 'error');
-        }
-      }
-    }
+  function createEmptyState() {
+    return {
+      version: 1,
+      isDemo: false,
+      settings: {
+        gymName: 'Gym Fernando',
+        gymLogo: '',
+        defaultMonthlyFee: 650,
+        alertDays: 7,
+        currencySymbol: '$',
+        plans: DEFAULT_PLANS.map((p) => ({ ...p }))
+      },
+      members: [],
+      payments: []
+    };
   }
 
-  function updateSyncPill(title, subtitle, isLinked) {
+  function refreshExcelSyncUI(customSubtitle) {
+    const status = GymApp.DB.getLinkedStatus();
+    const pill = document.getElementById('sync-status-pill');
     const dot = document.getElementById('sync-dot');
     const titleEl = document.getElementById('sync-title');
     const subEl = document.getElementById('sync-subtitle');
-    if (dot) dot.classList.toggle('linked', Boolean(isLinked));
-    if (titleEl) titleEl.textContent = title;
-    if (subEl) subEl.textContent = subtitle;
+
+    const banner = document.getElementById('excel-gate-banner');
+    const bannerTitle = document.getElementById('excel-gate-title');
+    const bannerDesc = document.getElementById('excel-gate-desc');
+    const btnReconnect = document.getElementById('btn-banner-reconnect');
+    const btnNew = document.getElementById('btn-banner-link-new');
+    const btnExisting = document.getElementById('btn-banner-link-existing');
+
+    if (status.isReady) {
+      if (pill) pill.classList.remove('clickable');
+      if (dot) dot.className = 'sync-dot linked';
+      if (titleEl) titleEl.textContent = `Excel: ${status.excelName}`;
+      if (subEl) subEl.textContent = customSubtitle || 'Auto-guardado activo';
+      if (banner) banner.style.display = 'none';
+    } else if (status.hasHandle) {
+      if (pill) pill.classList.add('clickable');
+      if (dot) dot.className = 'sync-dot warn';
+      if (titleEl) titleEl.textContent = status.excelName;
+      if (subEl) subEl.textContent = 'Clic para reactivar vínculo';
+      if (banner) {
+        banner.style.display = 'flex';
+        banner.classList.add('reconnect');
+        bannerTitle.textContent = `Excel vinculado: ${status.excelName}`;
+        bannerDesc.textContent = 'Haz clic en "Activar sincronización" para reanudar el guardado automático (tu archivo ya quedó recordado).';
+        btnReconnect.style.display = 'inline-flex';
+        btnNew.style.display = 'none';
+        btnExisting.style.display = 'inline-flex';
+        btnExisting.textContent = 'Cambiar archivo';
+      }
+    } else {
+      if (pill) pill.classList.add('clickable');
+      if (dot) dot.className = 'sync-dot missing';
+      if (titleEl) titleEl.textContent = 'Excel sin vincular';
+      if (subEl) subEl.textContent = 'Requerido para registrar';
+      if (banner) {
+        banner.style.display = 'flex';
+        banner.classList.remove('reconnect');
+        bannerTitle.textContent = 'Excel sin vincular';
+        bannerDesc.textContent = status.supported
+          ? 'Vincula un archivo .xlsx en tu PC o carpeta de Google Drive. No se generará ni guardará ningún registro hasta vincularlo.'
+          : 'Abre este sitio en Google Chrome o Microsoft Edge para vincular un archivo Excel (.xlsx) local.';
+        btnReconnect.style.display = 'none';
+        btnNew.style.display = status.supported ? 'inline-flex' : 'none';
+        btnExisting.style.display = status.supported ? 'inline-flex' : 'none';
+        btnExisting.textContent = 'Abrir Excel existente';
+      }
+    }
+
+    refreshBackupModalState();
+  }
+
+  async function ensureExcelLinkedOrPrompt(afterLinkCallback) {
+    const status = GymApp.DB.getLinkedStatus();
+    if (status.isReady) return true;
+
+    if (!status.supported) {
+      showToast('Usa Google Chrome o Microsoft Edge para vincular un archivo Excel (.xlsx) y guardar cambios.', 'error');
+      return false;
+    }
+
+    // If handle is already stored in IndexedDB from previous session, request 1-click permission directly!
+    if (status.hasHandle) {
+      try {
+        const granted = await GymApp.DB.requestLinkedExcelPermission();
+        if (granted) {
+          refreshExcelSyncUI('Auto-guardado reactivado');
+          showToast(`Excel sincronizado: ${GymApp.DB.getLinkedStatus().excelName}`);
+          return true;
+        }
+      } catch (err) {
+        refreshExcelSyncUI();
+        showToast(err.message || 'El archivo Excel vinculado no está disponible.', 'error');
+      }
+    }
+
+    pendingAfterLinkAction = typeof afterLinkCallback === 'function' ? afterLinkCallback : null;
+    openModal('modal-excel-required');
+    return false;
+  }
+
+  async function persistState(silentAutoSync) {
+    const status = GymApp.DB.getLinkedStatus();
+    if (!status.isReady) {
+      refreshExcelSyncUI();
+      if (!silentAutoSync) {
+        showToast('Vincula un archivo Excel (.xlsx) antes de guardar cambios.', 'error');
+      }
+      return false;
+    }
+
+    try {
+      const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
+      await GymApp.DB.writeLinkedExcel(blob);
+      await GymApp.DB.saveState(state);
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      refreshExcelSyncUI(`Guardado hoy ${hhmm}`);
+      return true;
+    } catch (err) {
+      if (err && err.message === 'FILE_NOT_FOUND') {
+        refreshExcelSyncUI();
+        showToast('El archivo Excel vinculado fue eliminado o movido. Vincula uno nuevo para continuar.', 'error');
+        openModal('modal-excel-required');
+      } else if (err && err.message === 'PERMISSION_REQUIRED') {
+        refreshExcelSyncUI();
+        showToast('Activa el permiso de sincronización del Excel para guardar.', 'error');
+      } else if (!silentAutoSync) {
+        showToast('No se pudo escribir en el archivo Excel vinculado.', 'error');
+      }
+      return false;
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1125,6 +1234,7 @@
 
   async function handleSaveMember(e) {
     e.preventDefault();
+    if (!(await ensureExcelLinkedOrPrompt())) return;
     const id = document.getElementById('member-id').value;
     const fullName = document.getElementById('member-fullname').value.trim();
     const birthDate = document.getElementById('member-birthday').value || '';
@@ -1389,6 +1499,7 @@
 
   async function handleConfirmPayment(e) {
     e.preventDefault();
+    if (!(await ensureExcelLinkedOrPrompt())) return;
     const memberId = document.getElementById('pay-member-id').value;
     const member = state.members.find((m) => m.id === memberId);
     if (!member) return;
@@ -1860,20 +1971,26 @@
       <button type="button" class="btn btn-success" id="detail-btn-pay">Registrar pago</button>
     `;
 
-    document.getElementById('detail-btn-edit').onclick = () => {
+    document.getElementById('detail-btn-edit').onclick = async () => {
       closeModal('modal-detail');
-      openMemberModal(member.id);
+      if (await ensureExcelLinkedOrPrompt(() => openMemberModal(member.id))) {
+        openMemberModal(member.id);
+      }
     };
     const balBtn = document.getElementById('detail-btn-balance');
     if (balBtn) {
-      balBtn.onclick = () => {
+      balBtn.onclick = async () => {
         closeModal('modal-detail');
-        openPaymentModal(member.id, 'balance');
+        if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(member.id, 'balance'))) {
+          openPaymentModal(member.id, 'balance');
+        }
       };
     }
-    document.getElementById('detail-btn-pay').onclick = () => {
+    document.getElementById('detail-btn-pay').onclick = async () => {
       closeModal('modal-detail');
-      openPaymentModal(member.id, 'renewal');
+      if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(member.id, 'renewal'))) {
+        openPaymentModal(member.id, 'renewal');
+      }
     };
 
     openModal('modal-detail');
@@ -1900,7 +2017,8 @@
     return name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Gym_Fernando';
   }
 
-  function downloadExcelWorkbook() {
+  async function downloadExcelWorkbook() {
+    if (!(await ensureExcelLinkedOrPrompt())) return;
     const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
     const filename = `${safeGymFilenamePrefix()}_${todayISO()}.xlsx`;
     triggerBlobDownload(blob, filename);
@@ -1922,32 +2040,79 @@
   function refreshBackupModalState() {
     const linked = GymApp.DB.getLinkedStatus();
     const desc = document.getElementById('linked-file-desc');
+    const reconnectBtn = document.getElementById('btn-reconnect-excel-modal');
     const unlinkBtn = document.getElementById('btn-unlink-files');
-    if (linked.excelName) {
-      desc.innerHTML = `Archivo vinculado activamente: <strong>${escapeHtml(linked.excelName)}</strong>. Cada cambio que realices actualizará este archivo automáticamente.`;
-      unlinkBtn.style.display = 'inline-flex';
+    if (!desc) return;
+
+    if (linked.isReady) {
+      desc.innerHTML = `Archivo vinculado y activo: <strong>${escapeHtml(linked.excelName)}</strong>. El vínculo se recuerda aunque recargues la página y cada cambio actualiza este Excel automáticamente.`;
+      if (reconnectBtn) reconnectBtn.style.display = 'none';
+      if (unlinkBtn) unlinkBtn.style.display = 'inline-flex';
+    } else if (linked.hasHandle) {
+      desc.innerHTML = `Archivo recordado: <strong>${escapeHtml(linked.excelName)}</strong>. Haz clic en <strong>Activar permiso</strong> para reanudar la sincronización automática.`;
+      if (reconnectBtn) reconnectBtn.style.display = 'inline-flex';
+      if (unlinkBtn) unlinkBtn.style.display = 'inline-flex';
     } else {
-      desc.innerHTML = 'Vincula un archivo <strong>.xlsx</strong> dentro de tu carpeta de <strong>Google Drive en tu PC</strong> para que se actualice automáticamente tras cada cambio.';
-      unlinkBtn.style.display = 'none';
+      desc.innerHTML = 'No hay ningún Excel vinculado. Crea un archivo <strong>.xlsx</strong> nuevo o abre uno existente (por ejemplo dentro de tu carpeta de <strong>Google Drive</strong>) para habilitar el registro.';
+      if (reconnectBtn) reconnectBtn.style.display = 'none';
+      if (unlinkBtn) unlinkBtn.style.display = 'none';
     }
   }
 
-  async function handleLinkExcelFile() {
+  async function finalizeExcelLinkSuccess(filename) {
+    const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
+    await GymApp.DB.writeLinkedExcel(blob);
+    await GymApp.DB.saveState(state);
+    refreshExcelSyncUI('Auto-guardado activo');
+    closeModal('modal-excel-required', true);
+    showToast(`Excel vinculado y sincronizado: ${filename}`);
+
+    if (pendingAfterLinkAction) {
+      const next = pendingAfterLinkAction;
+      pendingAfterLinkAction = null;
+      next();
+    }
+  }
+
+  async function handleLinkNewExcelFile() {
     try {
-      const filename = await GymApp.DB.pickLinkedExcelFile();
-      const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
-      await GymApp.DB.writeLinkedExcel(blob);
-      updateSyncPill(`Sincronizado: ${filename}`, 'Auto-guardado en Excel activo', true);
-      refreshBackupModalState();
-      showToast(`Archivo vinculado y guardado: ${filename}`);
+      const suggested = `${safeGymFilenamePrefix()}_Registro.xlsx`;
+      const filename = await GymApp.DB.pickNewLinkedExcelFile(suggested);
+      if (filename) await finalizeExcelLinkSuccess(filename);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
-      showToast(err.message || 'No se pudo vincular el archivo.', 'error');
+      showToast(err.message || 'No se pudo vincular el archivo Excel.', 'error');
+    }
+  }
+
+  async function handleLinkExistingExcelFile() {
+    try {
+      const filename = await GymApp.DB.pickExistingLinkedExcelFile();
+      if (filename) await finalizeExcelLinkSuccess(filename);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      showToast(err.message || 'No se pudo abrir el archivo Excel.', 'error');
+    }
+  }
+
+  async function handleReconnectExcelFile() {
+    try {
+      const ok = await GymApp.DB.requestLinkedExcelPermission();
+      if (ok) {
+        const status = GymApp.DB.getLinkedStatus();
+        await finalizeExcelLinkSuccess(status.excelName);
+      } else {
+        showToast('Debes aceptar el permiso en tu navegador para sincronizar el Excel.', 'error');
+      }
+    } catch (err) {
+      refreshExcelSyncUI();
+      showToast(err.message || 'No se pudo reactivar el Excel vinculado.', 'error');
     }
   }
 
   async function handleRestoreJson(file) {
     if (!file) return;
+    if (!(await ensureExcelLinkedOrPrompt())) return;
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
@@ -2088,9 +2253,27 @@
     });
     document.getElementById('sidebar-overlay').addEventListener('click', closeMobileSidebar);
 
-    // Topbar & Sidebar actions
-    document.getElementById('btn-new-member').addEventListener('click', () => openMemberModal(null));
-    document.getElementById('btn-empty-add-member').addEventListener('click', () => openMemberModal(null));
+    // Topbar & Sidebar actions (write actions require active Excel link)
+    document.getElementById('btn-new-member').addEventListener('click', async () => {
+      if (await ensureExcelLinkedOrPrompt(() => openMemberModal(null))) openMemberModal(null);
+    });
+    document.getElementById('btn-empty-add-member').addEventListener('click', async () => {
+      if (await ensureExcelLinkedOrPrompt(() => openMemberModal(null))) openMemberModal(null);
+    });
+    document.getElementById('sync-status-pill').addEventListener('click', () => {
+      const st = GymApp.DB.getLinkedStatus();
+      if (st.hasHandle && !st.isReady) {
+        handleReconnectExcelFile();
+      } else if (!st.hasHandle) {
+        openModal('modal-excel-required');
+      }
+    });
+    document.getElementById('btn-banner-reconnect').addEventListener('click', handleReconnectExcelFile);
+    document.getElementById('btn-banner-link-new').addEventListener('click', handleLinkNewExcelFile);
+    document.getElementById('btn-banner-link-existing').addEventListener('click', handleLinkExistingExcelFile);
+    document.getElementById('btn-req-link-new').addEventListener('click', handleLinkNewExcelFile);
+    document.getElementById('btn-req-link-existing').addEventListener('click', handleLinkExistingExcelFile);
+
     document.getElementById('btn-quick-backup').addEventListener('click', () => {
       refreshBackupModalState();
       openModal('modal-backup');
@@ -2107,6 +2290,7 @@
 
     // Demo banner buttons
     document.getElementById('btn-clear-demo').addEventListener('click', async () => {
+      if (!(await ensureExcelLinkedOrPrompt())) return;
       const ok = global.confirm('¿Limpiar los clientes y pagos de ejemplo para empezar con tu gimnasio en blanco?');
       if (!ok) return;
       state.members = [];
@@ -2170,17 +2354,22 @@
     });
 
     // Delegated member card / table / alerts / birthdays actions
-    const handleMemberAction = (e) => {
+    const handleMemberAction = async (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const action = btn.dataset.action;
       const id = btn.dataset.id;
-      if (action === 'pay' || action === 'pay-alert') openPaymentModal(id, 'renewal');
-      else if (action === 'pay-balance') openPaymentModal(id, 'balance');
-      else if (action === 'edit') openMemberModal(id);
-      else if (action === 'detail') openDetailModal(id);
-      else if (action === 'delete') handleDeleteMember(id);
-      else if (action === 'copy-greeting') {
+      if (action === 'pay' || action === 'pay-alert') {
+        if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(id, 'renewal'))) openPaymentModal(id, 'renewal');
+      } else if (action === 'pay-balance') {
+        if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(id, 'balance'))) openPaymentModal(id, 'balance');
+      } else if (action === 'edit') {
+        if (await ensureExcelLinkedOrPrompt(() => openMemberModal(id))) openMemberModal(id);
+      } else if (action === 'detail') {
+        openDetailModal(id);
+      } else if (action === 'delete') {
+        if (await ensureExcelLinkedOrPrompt(() => handleDeleteMember(id))) handleDeleteMember(id);
+      } else if (action === 'copy-greeting') {
         const member = state.members.find((m) => m.id === id);
         if (!member) return;
         const firstName = member.fullName.trim().split(/\s+/)[0] || member.fullName;
@@ -2265,6 +2454,7 @@
       }
       const btn = e.target.closest('[data-delete-payment]');
       if (!btn) return;
+      if (!(await ensureExcelLinkedOrPrompt())) return;
       const payId = btn.dataset.deletePayment;
       const ok = global.confirm('¿Eliminar este registro de pago del historial de ingresos?');
       if (!ok) return;
@@ -2381,12 +2571,13 @@
     // Backup & Restore modal events
     document.getElementById('btn-download-xlsx').addEventListener('click', downloadExcelWorkbook);
     document.getElementById('btn-download-json').addEventListener('click', downloadFullJsonBackup);
-    document.getElementById('btn-link-excel').addEventListener('click', handleLinkExcelFile);
-    document.getElementById('btn-unlink-files').addEventListener('click', () => {
-      GymApp.DB.unlinkFiles();
-      updateSyncPill('Guardado local activo', 'Base de datos en tu PC', false);
-      refreshBackupModalState();
-      showToast('Archivo Excel desvinculado.');
+    document.getElementById('btn-reconnect-excel-modal').addEventListener('click', handleReconnectExcelFile);
+    document.getElementById('btn-link-excel').addEventListener('click', handleLinkNewExcelFile);
+    document.getElementById('btn-link-existing-excel').addEventListener('click', handleLinkExistingExcelFile);
+    document.getElementById('btn-unlink-files').addEventListener('click', async () => {
+      await GymApp.DB.unlinkFiles();
+      refreshExcelSyncUI();
+      showToast('Archivo Excel desvinculado. Vincula uno nuevo antes de registrar cambios.');
     });
     document.getElementById('input-restore-json').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -2395,7 +2586,11 @@
     });
 
     // Settings modal events
-    document.getElementById('form-settings').addEventListener('submit', handleSaveSettings);
+    document.getElementById('form-settings').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!(await ensureExcelLinkedOrPrompt())) return;
+      handleSaveSettings(e);
+    });
     document.getElementById('set-gym-logo-file').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -2415,16 +2610,18 @@
       updateSettingsLogoPreview('');
     });
     document.getElementById('btn-load-demo').addEventListener('click', async () => {
-      const ok = global.confirm('¿Cargar los datos de demostración? Esto reemplazará los datos actuales.');
+      if (!(await ensureExcelLinkedOrPrompt())) return;
+      const ok = global.confirm('¿Cargar los datos de demostración? Esto reemplazará los datos actuales y actualizará tu Excel vinculado.');
       if (!ok) return;
       state = GymApp.createDemoState();
       ui.demoBannerDismissed = false;
       closeModal('modal-settings');
       await persistState();
       renderAll();
-      showToast('Datos de ejemplo restaurados.');
+      showToast('Datos de ejemplo cargados y guardados en Excel.');
     });
     document.getElementById('btn-wipe-all').addEventListener('click', async () => {
+      if (!(await ensureExcelLinkedOrPrompt())) return;
       const ok = global.confirm('¿Seguro que deseas borrar TODOS los clientes y pagos locales?\nTe recomendamos descargar un respaldo primero.');
       if (!ok) return;
       state.members = [];
@@ -2476,36 +2673,17 @@
   // Bootstrap
   // --------------------------------------------------------------------------
   async function init() {
+    // 1. Restore persisted Excel file handle from IndexedDB across reloads
+    await GymApp.DB.restoreLinkedExcelHandle();
+
+    // 2. Load saved data; if none exists (or only unlinked legacy demo data), stay completely empty
+    //    until an Excel file is linked (real user data with isDemo === false is always preserved).
     const saved = await GymApp.DB.loadState();
-    if (saved && Array.isArray(saved.members)) {
+    const linkedStatus = GymApp.DB.getLinkedStatus();
+    if (saved && Array.isArray(saved.members) && !(saved.isDemo && !linkedStatus.hasHandle)) {
       state = saved;
-      // Backfill demo birthdays & sample balances seamlessly for existing demo sessions
-      if (state.isDemo) {
-        const freshDemo = GymApp.createDemoState();
-        const demoById = new Map(freshDemo.members.map((m) => [m.id, m]));
-        let updated = false;
-        state.members.forEach((m) => {
-          const ref = demoById.get(m.id);
-          if (!ref) return;
-          if (!m.birthDate && ref.birthDate) {
-            m.birthDate = ref.birthDate;
-            updated = true;
-          }
-          if (m.pendingBalance === undefined) {
-            m.pendingBalance = ref.pendingBalance || 0;
-            updated = true;
-          }
-          if (!m.planId && ref.planId) {
-            m.planId = ref.planId;
-            m.planName = ref.planName;
-            updated = true;
-          }
-        });
-        if (updated) await GymApp.DB.saveState(state);
-      }
     } else {
-      state = GymApp.createDemoState();
-      await GymApp.DB.saveState(state);
+      state = createEmptyState();
     }
 
     ui.chart = new GymApp.MonthlyIncomeChart(
@@ -2521,6 +2699,7 @@
     );
 
     bindEvents();
+    refreshExcelSyncUI();
     renderAll();
   }
 

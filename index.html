@@ -142,6 +142,27 @@
       </header>
 
       <main class="content-wrap">
+        <!-- Persistent Excel Link Gate Banner -->
+        <div class="excel-gate-banner" id="excel-gate-banner" style="display: none;" role="alert">
+          <div class="excel-gate-text">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="12" y1="12" x2="12" y2="16" />
+              <line x1="12" y1="19" x2="12.01" y2="19" />
+            </svg>
+            <div>
+              <strong id="excel-gate-title">Excel sin vincular</strong>
+              <span id="excel-gate-desc">Vincula un archivo .xlsx en tu PC o carpeta de Google Drive. No se generará ni guardará ningún registro hasta vincularlo.</span>
+            </div>
+          </div>
+          <div class="excel-gate-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-banner-reconnect" style="display:none;">Activar sincronización</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-banner-link-new">Crear y vincular Excel</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-link-existing">Abrir Excel existente</button>
+          </div>
+        </div>
+
         <!-- Demo Data Notice -->
         <div class="demo-banner" id="demo-banner" style="display: none;">
           <div class="demo-banner-text">
@@ -723,7 +744,9 @@
               <p id="linked-file-desc">Vincula un archivo <strong>.xlsx</strong> (o <strong>.json</strong>) dentro de tu carpeta de <strong>Google Drive en tu PC</strong> para que se actualice automáticamente tras cada cambio.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-link-excel">Vincular Excel</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-reconnect-excel-modal" style="display:none;">Activar permiso</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-link-excel">Crear nuevo Excel</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-link-existing-excel">Abrir Excel existente</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-unlink-files" style="display:none;">Desvincular</button>
             </div>
           </div>
@@ -876,6 +899,31 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-danger-ghost" id="btn-confirm-discard-close">Sí, cerrar</button>
         <button type="button" class="btn btn-primary" id="btn-confirm-keep-editing">Continuar llenando</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: EXCEL REQUERIDO PARA GUARDAR ======================== -->
+  <div class="modal-backdrop" id="modal-excel-required" style="z-index: 135;" role="dialog" aria-modal="true" aria-labelledby="excel-req-title">
+    <div class="modal-dialog" style="max-width: 480px;">
+      <div class="modal-header">
+        <div>
+          <h2 id="excel-req-title">Vincula tu archivo Excel (.xlsx)</h2>
+          <p id="excel-req-subtitle">No se generará ni guardará información hasta vincular un Excel.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-excel-required" aria-label="Cerrar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="excel-req-body" style="font-size:0.89rem;color:var(--ink-secondary);line-height:1.55;">
+          Elige dónde guardar tu archivo <strong>.xlsx</strong> (por ejemplo en tu PC o dentro de tu carpeta de Google Drive). El vínculo quedará recordado aunque recargues la página y cada cambio actualizará el Excel automáticamente.
+        </p>
+      </div>
+      <div class="modal-footer" style="flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-excel-required">Cancelar</button>
+        <button type="button" class="btn btn-secondary" id="btn-req-link-existing">Abrir Excel existente</button>
+        <button type="button" class="btn btn-primary" id="btn-req-link-new">Crear y vincular Excel</button>
       </div>
     </div>
   </div>

@@ -1,8 +1,7 @@
 /* ==========================================================================
-   Gym Fernando — Local Storage & File Sync Layer (IndexedDB + Fallback)
-   Stores all members (including photos), payments, and settings locally
-   in IndexedDB (high capacity for photos), with automatic localStorage
-   fallback and optional File System Access API auto-sync for Excel/Drive.
+   Gym Fernando — Local Storage & Persistent Excel File Handle Sync
+   Persists application state AND the linked Excel FileSystemFileHandle
+   inside IndexedDB so the Excel link survives page reloads and restarts.
    ========================================================================== */
 
 (function (global) {
@@ -14,9 +13,12 @@
   const DB_VERSION = 1;
   const STORE_NAME = 'stateStore';
   const STATE_KEY = 'gym_state_v1';
+  const EXCEL_HANDLE_KEY = 'linked_excel_handle_v1';
   const LS_KEY = 'gym_fernando_state_v1';
 
   let dbPromise = null;
+  let linkedExcelHandle = null;
+  let excelPermission = 'none'; // 'none' | 'prompt' | 'granted' | 'denied'
 
   function openIDB() {
     if (dbPromise) return dbPromise;
@@ -62,6 +64,16 @@
     });
   }
 
+  async function idbDelete(key) {
+    const db = await openIDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const req = tx.objectStore(STORE_NAME).delete(key);
+      req.onsuccess = () => resolve(true);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async function loadState() {
     try {
       const data = await idbGet(STATE_KEY);
@@ -96,20 +108,70 @@
     return true;
   }
 
-  // Linked file handles (File System Access API for local Excel / Google Drive Desktop folder)
-  let linkedExcelHandle = null;
-  let linkedJsonHandle = null;
-
+  // --------------------------------------------------------------------------
+  // Persistent Excel Handle Management (File System Access API + IndexedDB)
+  // --------------------------------------------------------------------------
   function supportsFilePicker() {
     return typeof global.showSaveFilePicker === 'function';
   }
 
-  async function pickLinkedExcelFile() {
+  function supportsOpenFilePicker() {
+    return typeof global.showOpenFilePicker === 'function';
+  }
+
+  async function restoreLinkedExcelHandle() {
+    linkedExcelHandle = null;
+    excelPermission = 'none';
+    if (!supportsFilePicker()) return getLinkedStatus();
+
+    try {
+      const stored = await idbGet(EXCEL_HANDLE_KEY);
+      if (stored && typeof stored.queryPermission === 'function') {
+        linkedExcelHandle = stored;
+        const perm = await stored.queryPermission({ mode: 'readwrite' });
+        excelPermission = perm || 'prompt';
+      }
+    } catch (_) {
+      linkedExcelHandle = null;
+      excelPermission = 'none';
+    }
+    return getLinkedStatus();
+  }
+
+  async function requestLinkedExcelPermission() {
+    if (!linkedExcelHandle) return false;
+    try {
+      let perm = await linkedExcelHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') {
+        perm = await linkedExcelHandle.requestPermission({ mode: 'readwrite' });
+      }
+      excelPermission = perm || 'denied';
+      if (excelPermission === 'granted') {
+        // Verify file still exists / is accessible
+        try {
+          await linkedExcelHandle.getFile();
+        } catch (fileErr) {
+          if (fileErr && fileErr.name === 'NotFoundError') {
+            await unlinkFiles();
+            throw new Error('El archivo Excel vinculado fue movido o eliminado. Vincula uno nuevo.');
+          }
+        }
+        return true;
+      }
+      return false;
+    } catch (err) {
+      if (err && err.message && err.message.includes('movido o eliminado')) throw err;
+      excelPermission = 'prompt';
+      return false;
+    }
+  }
+
+  async function pickNewLinkedExcelFile(suggestedName) {
     if (!supportsFilePicker()) {
-      throw new Error('Tu navegador no soporta guardado automático directo. Usa Chrome o Edge, o utiliza el botón "Descargar Excel".');
+      throw new Error('Tu navegador no soporta vinculación directa de archivos. Usa Google Chrome o Microsoft Edge.');
     }
     const handle = await global.showSaveFilePicker({
-      suggestedName: 'Gym_Fernando_Registro.xlsx',
+      suggestedName: suggestedName || 'Gym_Fernando_Registro.xlsx',
       types: [
         {
           description: 'Libro de Excel (.xlsx)',
@@ -120,62 +182,101 @@
       ]
     });
     linkedExcelHandle = handle;
+    excelPermission = 'granted';
+    try {
+      await idbSet(EXCEL_HANDLE_KEY, handle);
+    } catch (_) {
+      // Handle works in-memory even if IDB handle cloning is unsupported
+    }
+    return handle.name;
+  }
+
+  async function pickExistingLinkedExcelFile() {
+    if (!supportsOpenFilePicker()) {
+      return pickNewLinkedExcelFile();
+    }
+    const [handle] = await global.showOpenFilePicker({
+      multiple: false,
+      types: [
+        {
+          description: 'Libro de Excel (.xlsx)',
+          accept: {
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx']
+          }
+        }
+      ]
+    });
+    if (!handle) return null;
+
+    let perm = await handle.queryPermission({ mode: 'readwrite' });
+    if (perm !== 'granted') {
+      perm = await handle.requestPermission({ mode: 'readwrite' });
+    }
+    if (perm !== 'granted') {
+      throw new Error('Se necesita permiso de escritura para actualizar el Excel automáticamente.');
+    }
+
+    linkedExcelHandle = handle;
+    excelPermission = 'granted';
+    try {
+      await idbSet(EXCEL_HANDLE_KEY, handle);
+    } catch (_) {
+      // Ignore IDB serialization error
+    }
     return handle.name;
   }
 
   async function writeLinkedExcel(blob) {
     if (!linkedExcelHandle) return false;
-    const writable = await linkedExcelHandle.createWritable();
-    await writable.write(blob);
-    await writable.close();
-    return true;
-  }
-
-  async function pickLinkedJsonFile() {
-    if (!supportsFilePicker()) {
-      throw new Error('Tu navegador no soporta guardado automático directo. Usa Chrome o Edge, o utiliza el botón "Descargar Respaldo".');
+    const perm = await linkedExcelHandle.queryPermission({ mode: 'readwrite' });
+    excelPermission = perm || 'prompt';
+    if (perm !== 'granted') {
+      throw new Error('PERMISSION_REQUIRED');
     }
-    const handle = await global.showSaveFilePicker({
-      suggestedName: 'Gym_Fernando_Respaldo_Completo.json',
-      types: [
-        {
-          description: 'Respaldo Completo con Fotos (.json)',
-          accept: { 'application/json': ['.json'] }
-        }
-      ]
-    });
-    linkedJsonHandle = handle;
-    return handle.name;
-  }
-
-  async function writeLinkedJson(jsonString) {
-    if (!linkedJsonHandle) return false;
-    const writable = await linkedJsonHandle.createWritable();
-    await writable.write(jsonString);
-    await writable.close();
-    return true;
+    try {
+      const writable = await linkedExcelHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return true;
+    } catch (err) {
+      if (err && err.name === 'NotFoundError') {
+        await unlinkFiles();
+        throw new Error('FILE_NOT_FOUND');
+      }
+      throw err;
+    }
   }
 
   function getLinkedStatus() {
     return {
+      supported: supportsFilePicker(),
+      hasHandle: Boolean(linkedExcelHandle),
       excelName: linkedExcelHandle ? linkedExcelHandle.name : null,
-      jsonName: linkedJsonHandle ? linkedJsonHandle.name : null
+      permission: excelPermission, // 'none' | 'prompt' | 'granted' | 'denied'
+      isReady: Boolean(linkedExcelHandle) && excelPermission === 'granted'
     };
   }
 
-  function unlinkFiles() {
+  async function unlinkFiles() {
     linkedExcelHandle = null;
-    linkedJsonHandle = null;
+    excelPermission = 'none';
+    try {
+      await idbDelete(EXCEL_HANDLE_KEY);
+    } catch (_) {
+      // Ignore
+    }
   }
 
   GymApp.DB = {
     loadState,
     saveState,
     supportsFilePicker,
-    pickLinkedExcelFile,
+    restoreLinkedExcelHandle,
+    requestLinkedExcelPermission,
+    pickLinkedExcelFile: pickNewLinkedExcelFile,
+    pickNewLinkedExcelFile,
+    pickExistingLinkedExcelFile,
     writeLinkedExcel,
-    pickLinkedJsonFile,
-    writeLinkedJson,
     getLinkedStatus,
     unlinkFiles
   };
