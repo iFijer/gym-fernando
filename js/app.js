@@ -313,6 +313,8 @@
     let expiredCount = 0;
     let bdaysThisMonth = 0;
     let bdaysToday = 0;
+    let totalPending = 0;
+    let debtorsCount = 0;
 
     state.members.forEach((m) => {
       const d = daysRemaining(m.expirationDate);
@@ -324,6 +326,12 @@
       if (b && b.getMonth() === curMonth) {
         bdaysThisMonth++;
         if (b.getDate() === curDay) bdaysToday++;
+      }
+
+      const bal = Math.max(0, Number(m.pendingBalance) || 0);
+      if (bal > 0) {
+        totalPending += bal;
+        debtorsCount++;
       }
     });
 
@@ -340,8 +348,27 @@
 
     document.getElementById('kpi-total-members').textContent = String(state.members.length);
     document.getElementById('kpi-active-members').textContent = String(activeCount);
-    document.getElementById('kpi-expiring-members').textContent = String(expiringCount);
-    document.getElementById('kpi-expired-members').textContent = String(expiredCount);
+    document.getElementById('kpi-expiring-members').textContent = String(totalAlerts);
+    const expFoot = document.getElementById('kpi-expired-foot');
+    if (expFoot) {
+      expFoot.textContent = `${expiringCount} por vencer · ${expiredCount} vencidos`;
+    }
+
+    const pendingEl = document.getElementById('kpi-pending-balance');
+    const pendingCntEl = document.getElementById('kpi-pending-count');
+    if (pendingEl) {
+      pendingEl.textContent = formatCurrency(totalPending);
+      pendingEl.className = 'metric-value ' + (totalPending > 0 ? 'danger' : 'ok');
+    }
+    if (pendingCntEl) {
+      pendingCntEl.textContent = debtorsCount === 0
+        ? 'Sin saldos pendientes'
+        : `${debtorsCount} ${debtorsCount === 1 ? 'cliente' : 'clientes'} con saldo`;
+    }
+    const balPill = document.getElementById('filter-pill-balance');
+    if (balPill) {
+      balPill.textContent = debtorsCount > 0 ? `Con saldo (${debtorsCount})` : 'Con saldo';
+    }
 
     document.getElementById('alerts-soon-count').textContent = String(expiringCount);
     document.getElementById('alerts-overdue-count').textContent = String(expiredCount);
@@ -355,7 +382,11 @@
     return state.members
       .map((m) => ({ member: m, status: getMemberStatus(m) }))
       .filter(({ member, status }) => {
-        if (ui.memberFilter !== 'all' && status.key !== ui.memberFilter) return false;
+        if (ui.memberFilter === 'balance') {
+          if ((Number(member.pendingBalance) || 0) <= 0) return false;
+        } else if (ui.memberFilter !== 'all' && status.key !== ui.memberFilter) {
+          return false;
+        }
         if (query) {
           const hay = `${member.fullName} ${member.phone || ''} ${member.id}`.toLowerCase();
           if (!hay.includes(query)) return false;
@@ -386,6 +417,7 @@
       tableWrap.style.display = 'none';
       gridEl.innerHTML = list.map(({ member, status }) => {
         const pct = Math.max(0, Math.min(100, Math.round((Math.max(0, status.days) / 30) * 100)));
+        const balance = Math.max(0, Number(member.pendingBalance) || 0);
         return `
           <article class="member-card" data-member-id="${escapeHtml(member.id)}">
             <div class="member-card-top">
@@ -410,6 +442,13 @@
               </div>
             </div>
 
+            ${balance > 0 ? `
+              <div class="balance-strip">
+                <span>Saldo pendiente: <strong>${formatCurrency(balance)}</strong></span>
+                <button type="button" class="btn btn-warn btn-sm" data-action="pay-balance" data-id="${escapeHtml(member.id)}">Liquidar / Abonar</button>
+              </div>
+            ` : ''}
+
             <div class="member-card-actions">
               <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">
                 Registrar pago
@@ -430,7 +469,9 @@
     } else {
       gridEl.style.display = 'none';
       tableWrap.style.display = 'block';
-      tbody.innerHTML = list.map(({ member, status }) => `
+      tbody.innerHTML = list.map(({ member, status }) => {
+        const balance = Math.max(0, Number(member.pendingBalance) || 0);
+        return `
         <tr>
           <td>
             <div class="member-cell">
@@ -445,16 +486,20 @@
           <td><span class="badge ${status.badgeClass}">${status.key === 'active' ? 'Activo' : status.key === 'expiring' ? 'Por vencer' : 'Vencido'}</span></td>
           <td class="tabular" style="font-weight:600;">${escapeHtml(status.label)}</td>
           <td class="tabular">${formatDateHuman(member.expirationDate)}</td>
-          <td class="num">${formatCurrency(member.monthlyFee)}</td>
+          <td class="num" style="font-weight:${balance > 0 ? '700' : '500'};color:${balance > 0 ? 'var(--status-danger)' : 'var(--ink-muted)'};">
+            ${balance > 0 ? formatCurrency(balance) : '$0'}
+          </td>
           <td class="num">
             <div style="display:inline-flex;gap:6px;">
+              ${balance > 0 ? `<button type="button" class="btn btn-warn btn-sm" data-action="pay-balance" data-id="${escapeHtml(member.id)}">Abonar</button>` : ''}
               <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">Pagar</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">Ficha</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${escapeHtml(member.id)}">Editar</button>
             </div>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
   }
 
@@ -483,14 +528,17 @@
     }
 
     emptyEl.style.display = 'none';
-    listEl.innerHTML = alertMembers.map(({ member, status }) => `
+    listEl.innerHTML = alertMembers.map(({ member, status }) => {
+      const balance = Math.max(0, Number(member.pendingBalance) || 0);
+      return `
       <div class="alert-row" data-alert-member-id="${escapeHtml(member.id)}">
         ${renderAvatarHtml(member)}
         <div class="member-identity">
           <div class="member-name">${escapeHtml(member.fullName)}</div>
           <div class="member-meta">
             <span>${escapeHtml(member.age)} años</span>
-            ${member.phone ? `<span>· ${escapeHtml(member.phone)}</span>` : ''}
+            ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : ''}
+            ${balance > 0 ? `<span class="badge badge-danger" style="margin-left:4px;">Debe ${formatCurrency(balance)}</span>` : ''}
           </div>
         </div>
         <div class="alert-countdown">
@@ -508,7 +556,8 @@
           </button>
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   }
 
   // --------------------------------------------------------------------------
@@ -864,22 +913,29 @@
     document.getElementById('member-birthday').value = member ? (member.birthDate || '') : '';
     document.getElementById('member-age').value = member ? member.age : '';
     document.getElementById('member-phone').value = member ? (member.phone || '') : '';
-    document.getElementById('member-fee').value = member
-      ? member.monthlyFee
-      : (state.settings.defaultMonthlyFee || 650);
+    const defaultFee = member ? member.monthlyFee : (state.settings.defaultMonthlyFee || 650);
+    document.getElementById('member-fee').value = defaultFee;
     document.getElementById('member-expiration').value = member
       ? member.expirationDate
       : addMonthsISO(todayISO(), 1);
     document.getElementById('member-notes').value = member ? (member.notes || '') : '';
     document.getElementById('member-photo-file').value = '';
 
-    // Show initial payment option only when creating a new member
+    // Initial payment & balance fields
     const initPayWrap = document.getElementById('initial-payment-wrap');
+    const initPaidWrap = document.getElementById('initial-paid-wrap');
     const initMethodWrap = document.getElementById('initial-method-wrap');
+    const editBalWrap = document.getElementById('edit-balance-wrap');
     const initCheckbox = document.getElementById('member-record-initial-payment');
+
     initPayWrap.style.display = isEdit ? 'none' : 'flex';
     initCheckbox.checked = !isEdit;
+    initPaidWrap.style.display = isEdit ? 'none' : 'flex';
     initMethodWrap.style.display = isEdit ? 'none' : 'flex';
+    editBalWrap.style.display = isEdit ? 'flex' : 'none';
+
+    document.getElementById('member-initial-paid').value = defaultFee;
+    document.getElementById('member-pending-balance').value = member ? (Number(member.pendingBalance) || 0) : 0;
 
     updatePhotoPreview(member ? member.photo : '');
     openModal('modal-member');
@@ -911,11 +967,18 @@
         existing.phone = phone;
         existing.monthlyFee = monthlyFee;
         existing.expirationDate = expirationDate;
+        existing.pendingBalance = Math.max(0, Number(document.getElementById('member-pending-balance').value) || 0);
         existing.notes = notes;
         existing.photo = ui.draftPhoto;
       }
       showToast(`Cliente actualizado: ${fullName}`);
     } else {
+      const recordInitial = document.getElementById('member-record-initial-payment').checked;
+      const initialPaid = recordInitial
+        ? Math.max(0, Number(document.getElementById('member-initial-paid').value) || 0)
+        : 0;
+      const initialPending = recordInitial ? Math.max(0, monthlyFee - initialPaid) : 0;
+
       const newMember = {
         id: generateId('CLI'),
         fullName,
@@ -926,26 +989,33 @@
         joinDate: todayISO(),
         expirationDate,
         monthlyFee,
+        pendingBalance: initialPending,
         notes
       };
       state.members.unshift(newMember);
 
-      if (document.getElementById('member-record-initial-payment').checked && monthlyFee > 0) {
+      if (recordInitial && initialPaid > 0) {
         const method = document.getElementById('member-initial-method').value || 'Efectivo';
         state.payments.push({
           id: generateId('PAG'),
           memberId: newMember.id,
           memberName: newMember.fullName,
           date: todayISO(),
-          amount: monthlyFee,
+          amount: initialPaid,
+          totalCharge: monthlyFee,
+          balanceAfter: initialPending,
           months: 1,
           method,
-          concept: 'Inscripción / 1ª Mensualidad',
+          concept: initialPending > 0 ? 'Abono inscripción / 1ª Mensualidad' : 'Inscripción / 1ª Mensualidad',
           newExpirationDate: expirationDate,
-          notes: ''
+          notes: initialPending > 0 ? `Queda saldo pendiente de ${formatCurrency(initialPending)}` : ''
         });
       }
-      showToast(`Cliente registrado: ${fullName}`);
+      showToast(
+        initialPending > 0
+          ? `Cliente registrado: ${fullName} · Saldo pendiente: ${formatCurrency(initialPending)}`
+          : `Cliente registrado: ${fullName}`
+      );
     }
 
     closeModal('modal-member');
@@ -967,7 +1037,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // Payment / Renewal Modal (works seamlessly from Avisos & Clientes)
+  // Payment / Abono / Liquidar Saldo Modal
   // --------------------------------------------------------------------------
   function computeNextExpiration(member, payDateISO, months) {
     const remaining = daysRemaining(member.expirationDate);
@@ -976,26 +1046,95 @@
     return addMonthsISO(anchor, months);
   }
 
+  function setPaymentMode(mode) {
+    const memberId = document.getElementById('pay-member-id').value;
+    const member = state.members.find((m) => m.id === memberId);
+    if (!member) return;
+
+    const currentBalance = Math.max(0, Number(member.pendingBalance) || 0);
+    const effectiveMode = mode === 'balance' && currentBalance > 0 ? 'balance' : 'renewal';
+    document.getElementById('pay-mode').value = effectiveMode;
+
+    document.querySelectorAll('#pay-mode-tabs .pay-mode-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.payMode === effectiveMode);
+    });
+
+    const isBalance = effectiveMode === 'balance';
+    document.getElementById('pay-months-field').style.display = isBalance ? 'none' : 'flex';
+    document.getElementById('pay-total-charge-field').style.display = isBalance ? 'none' : 'flex';
+    document.getElementById('pay-amount-label').textContent = isBalance ? 'Monto del abono / liquidación' : 'Monto que paga hoy';
+    document.getElementById('pay-amount-hint').textContent = isBalance
+      ? `Adeudo actual: ${formatCurrency(currentBalance)}. Puedes liquidarlo todo o abonar una parte.`
+      : 'Si paga menos del costo total, el resto se guarda como saldo pendiente.';
+    document.getElementById('btn-confirm-payment').textContent = isBalance ? 'Registrar abono' : 'Confirmar pago';
+
+    if (isBalance) {
+      document.getElementById('pay-amount').value = currentBalance;
+    } else {
+      const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+      const total = (Number(member.monthlyFee) || state.settings.defaultMonthlyFee || 650) * months;
+      document.getElementById('pay-total-charge').value = total;
+      document.getElementById('pay-amount').value = total;
+    }
+
+    updatePaymentPreview();
+  }
+
   function updatePaymentPreview() {
     const memberId = document.getElementById('pay-member-id').value;
     const member = state.members.find((m) => m.id === memberId);
     if (!member) return;
-    const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
-    const payDate = document.getElementById('pay-date').value || todayISO();
-    const nextExp = computeNextExpiration(member, payDate, months);
-    const nextDays = daysRemaining(nextExp);
-    document.getElementById('pay-new-exp-text').textContent =
-      `${formatDateHuman(nextExp)} (${nextDays} días restantes)`;
+
+    const mode = document.getElementById('pay-mode').value || 'renewal';
+    const currentBalance = Math.max(0, Number(member.pendingBalance) || 0);
+    const paidNow = Math.max(0, Number(document.getElementById('pay-amount').value) || 0);
+    const previewBox = document.getElementById('pay-renewal-preview');
+    const balBox = document.getElementById('pay-balance-preview');
+
+    if (mode === 'balance') {
+      const remainingBal = Math.max(0, currentBalance - paidNow);
+      document.getElementById('pay-preview-label').textContent = remainingBal === 0
+        ? 'Estado del saldo:'
+        : 'Saldo pendiente restante:';
+      document.getElementById('pay-new-exp-text').textContent = remainingBal === 0
+        ? '$0 · Saldo liquidado por completo'
+        : `${formatCurrency(remainingBal)} por cobrar`;
+      previewBox.classList.toggle('warn', remainingBal > 0);
+      balBox.style.display = 'none';
+    } else {
+      const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+      const payDate = document.getElementById('pay-date').value || todayISO();
+      const totalCharge = Math.max(0, Number(document.getElementById('pay-total-charge').value) || 0);
+      const nextExp = computeNextExpiration(member, payDate, months);
+      const nextDays = daysRemaining(nextExp);
+
+      document.getElementById('pay-preview-label').textContent = 'Nuevo vencimiento estimado:';
+      document.getElementById('pay-new-exp-text').textContent = `${formatDateHuman(nextExp)} (${nextDays} días restantes)`;
+      previewBox.classList.remove('warn');
+
+      const resultingBalance = Math.max(0, currentBalance + (totalCharge - paidNow));
+      if (resultingBalance > 0) {
+        balBox.style.display = 'flex';
+        const diff = totalCharge - paidNow;
+        document.getElementById('pay-balance-preview-label').textContent =
+          diff > 0
+            ? `Abono parcial (faltan ${formatCurrency(diff)}) · Saldo total:`
+            : 'Saldo pendiente acumulado:';
+        document.getElementById('pay-balance-preview-val').textContent = formatCurrency(resultingBalance);
+      } else {
+        balBox.style.display = 'none';
+      }
+    }
   }
 
-  function openPaymentModal(memberId) {
+  function openPaymentModal(memberId, initialMode) {
     const member = state.members.find((m) => m.id === memberId);
     if (!member) return;
     const status = getMemberStatus(member);
+    const currentBalance = Math.max(0, Number(member.pendingBalance) || 0);
 
     document.getElementById('pay-member-id').value = member.id;
     document.getElementById('pay-months').value = '1';
-    document.getElementById('pay-amount').value = member.monthlyFee || state.settings.defaultMonthlyFee || 650;
     document.getElementById('pay-date').value = todayISO();
     document.getElementById('pay-method').value = 'Efectivo';
     document.getElementById('pay-notes').value = '';
@@ -1005,13 +1144,16 @@
       <div style="flex:1;min-width:0;">
         <div style="font-weight:700;font-family:var(--font-display);">${escapeHtml(member.fullName)}</div>
         <div style="font-size:0.8rem;color:var(--ink-secondary);">
-          Vencimiento actual: ${formatDateHuman(member.expirationDate)} · ${escapeHtml(status.label)}
+          Vence: ${formatDateHuman(member.expirationDate)} · ${escapeHtml(status.label)}
+          ${currentBalance > 0 ? ` · <strong style="color:var(--status-danger);">Debe ${formatCurrency(currentBalance)}</strong>` : ''}
         </div>
       </div>
       <span class="badge ${status.badgeClass}">${status.key === 'active' ? 'Activo' : status.key === 'expiring' ? 'Por vencer' : 'Vencido'}</span>
     `;
 
-    updatePaymentPreview();
+    const modeTabs = document.getElementById('pay-mode-tabs');
+    modeTabs.style.display = currentBalance > 0 ? 'grid' : 'none';
+    setPaymentMode(initialMode === 'balance' && currentBalance > 0 ? 'balance' : 'renewal');
     openModal('modal-payment');
   }
 
@@ -1021,24 +1163,68 @@
     const member = state.members.find((m) => m.id === memberId);
     if (!member) return;
 
-    const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+    const mode = document.getElementById('pay-mode').value || 'renewal';
+    const currentBalance = Math.max(0, Number(member.pendingBalance) || 0);
     const amount = Math.max(0, Number(document.getElementById('pay-amount').value) || 0);
     const payDate = document.getElementById('pay-date').value || todayISO();
     const method = document.getElementById('pay-method').value || 'Efectivo';
     const notes = document.getElementById('pay-notes').value.trim();
 
-    const newExp = computeNextExpiration(member, payDate, months);
-    member.expirationDate = newExp;
+    if (mode === 'balance') {
+      if (amount <= 0) {
+        showToast('Ingresa un monto mayor a $0 para registrar el abono.', 'error');
+        return;
+      }
+      const nextBalance = Math.max(0, currentBalance - amount);
+      member.pendingBalance = nextBalance;
 
+      state.payments.push({
+        id: generateId('PAG'),
+        memberId: member.id,
+        memberName: member.fullName,
+        date: payDate,
+        amount,
+        balanceAfter: nextBalance,
+        months: 0,
+        method,
+        concept: nextBalance === 0 ? 'Liquidación de saldo' : 'Abono a saldo',
+        newExpirationDate: member.expirationDate,
+        notes
+      });
+
+      closeModal('modal-payment');
+      await persistState();
+      renderAll();
+      showToast(
+        nextBalance === 0
+          ? `Saldo liquidado (${formatCurrency(amount)}) · ${member.fullName} está al corriente`
+          : `Abono de ${formatCurrency(amount)} registrado · Restan ${formatCurrency(nextBalance)}`
+      );
+      return;
+    }
+
+    // Renewal mode (full or partial payment)
+    const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+    const totalCharge = Math.max(0, Number(document.getElementById('pay-total-charge').value) || 0);
+    const newExp = computeNextExpiration(member, payDate, months);
+    const nextBalance = Math.max(0, currentBalance + (totalCharge - amount));
+
+    member.expirationDate = newExp;
+    member.pendingBalance = nextBalance;
+
+    const isPartial = amount < totalCharge;
+    const baseConcept = months === 1 ? 'Mensualidad' : `Renovación ${months} meses`;
     state.payments.push({
       id: generateId('PAG'),
       memberId: member.id,
       memberName: member.fullName,
       date: payDate,
       amount,
+      totalCharge,
+      balanceAfter: nextBalance,
       months,
       method,
-      concept: months === 1 ? 'Mensualidad' : `Renovación ${months} meses`,
+      concept: isPartial ? `Abono · ${baseConcept}` : baseConcept,
       newExpirationDate: newExp,
       notes
     });
@@ -1058,7 +1244,11 @@
       renderAll();
     }
 
-    showToast(`Pago de ${formatCurrency(amount)} registrado · ${member.fullName} renovado hasta ${formatDateHuman(newExp)}`);
+    showToast(
+      nextBalance > 0
+        ? `Abono de ${formatCurrency(amount)} registrado · ${member.fullName} renovado (saldo: ${formatCurrency(nextBalance)})`
+        : `Pago de ${formatCurrency(amount)} registrado · ${member.fullName} renovado hasta ${formatDateHuman(newExp)}`
+    );
   }
 
   // --------------------------------------------------------------------------
@@ -1068,6 +1258,7 @@
     const member = state.members.find((m) => m.id === memberId);
     if (!member) return;
     const status = getMemberStatus(member);
+    const balance = Math.max(0, Number(member.pendingBalance) || 0);
     const history = state.payments
       .filter((p) => p.memberId === member.id)
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -1082,7 +1273,10 @@
           <div style="font-size:0.86rem;color:var(--ink-secondary);margin-bottom:8px;">
             ${escapeHtml(member.age)} años ${member.birthDate ? `· Cumpleaños: ${escapeHtml(formatBirthdayDayMonth(member.birthDate))}` : ''} ${member.phone ? `· Tel. ${escapeHtml(member.phone)}` : ''} · ID ${escapeHtml(member.id)}
           </div>
-          <span class="badge ${status.badgeClass}">${escapeHtml(status.label)}</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <span class="badge ${status.badgeClass}">${escapeHtml(status.label)}</span>
+            ${balance > 0 ? `<span class="badge badge-danger">Saldo pendiente: ${formatCurrency(balance)}</span>` : '<span class="badge badge-ok">Sin adeudo</span>'}
+          </div>
         </div>
       </div>
 
@@ -1092,8 +1286,8 @@
           <strong class="tabular">${formatDateHuman(member.expirationDate)}</strong>
         </div>
         <div class="detail-kv">
-          <span>Mensualidad</span>
-          <strong class="tabular">${formatCurrency(member.monthlyFee)}</strong>
+          <span>Saldo pendiente</span>
+          <strong class="tabular" style="color:${balance > 0 ? 'var(--status-danger)' : 'var(--status-ok)'};">${formatCurrency(balance)}</strong>
         </div>
         <div class="detail-kv">
           <span>Total pagado histórico</span>
@@ -1103,7 +1297,7 @@
 
       ${member.notes ? `<p style="font-size:0.86rem;color:var(--ink-secondary);margin-bottom:18px;padding:10px 13px;background:var(--bg-surface-subtle);border-radius:8px;border:1px solid var(--border-subtle);"><strong>Notas:</strong> ${escapeHtml(member.notes)}</p>` : ''}
 
-      <h4 style="font-size:0.9rem;margin-bottom:10px;">Historial de pagos del cliente</h4>
+      <h4 style="font-size:0.9rem;margin-bottom:10px;">Historial de pagos y abonos</h4>
       <div class="panel">
         <div class="table-scroll">
           <table class="data-table">
@@ -1135,6 +1329,7 @@
     document.getElementById('modal-detail-footer').innerHTML = `
       <button type="button" class="btn btn-secondary" data-close-modal="modal-detail">Cerrar</button>
       <button type="button" class="btn btn-secondary" id="detail-btn-edit">Editar datos</button>
+      ${balance > 0 ? '<button type="button" class="btn btn-warn" id="detail-btn-balance">Abonar saldo</button>' : ''}
       <button type="button" class="btn btn-success" id="detail-btn-pay">Registrar pago</button>
     `;
 
@@ -1142,9 +1337,16 @@
       closeModal('modal-detail');
       openMemberModal(member.id);
     };
+    const balBtn = document.getElementById('detail-btn-balance');
+    if (balBtn) {
+      balBtn.onclick = () => {
+        closeModal('modal-detail');
+        openPaymentModal(member.id, 'balance');
+      };
+    }
     document.getElementById('detail-btn-pay').onclick = () => {
       closeModal('modal-detail');
-      openPaymentModal(member.id);
+      openPaymentModal(member.id, 'renewal');
     };
 
     openModal('modal-detail');
@@ -1394,7 +1596,8 @@
       if (!btn) return;
       const action = btn.dataset.action;
       const id = btn.dataset.id;
-      if (action === 'pay' || action === 'pay-alert') openPaymentModal(id);
+      if (action === 'pay' || action === 'pay-alert') openPaymentModal(id, 'renewal');
+      else if (action === 'pay-balance') openPaymentModal(id, 'balance');
       else if (action === 'edit') openMemberModal(id);
       else if (action === 'detail') openDetailModal(id);
       else if (action === 'delete') handleDeleteMember(id);
@@ -1496,7 +1699,14 @@
       }
     });
     document.getElementById('member-record-initial-payment').addEventListener('change', (e) => {
-      document.getElementById('initial-method-wrap').style.display = e.target.checked ? 'flex' : 'none';
+      const show = e.target.checked ? 'flex' : 'none';
+      document.getElementById('initial-paid-wrap').style.display = show;
+      document.getElementById('initial-method-wrap').style.display = show;
+    });
+    document.getElementById('member-fee').addEventListener('input', (e) => {
+      if (!document.getElementById('member-id').value) {
+        document.getElementById('member-initial-paid').value = e.target.value;
+      }
     });
     document.getElementById('member-photo-file').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -1529,15 +1739,24 @@
 
     // Payment modal events
     document.getElementById('form-payment').addEventListener('submit', handleConfirmPayment);
+    document.getElementById('pay-mode-tabs').addEventListener('click', (e) => {
+      const tab = e.target.closest('.pay-mode-tab[data-pay-mode]');
+      if (!tab) return;
+      setPaymentMode(tab.dataset.payMode);
+    });
     document.getElementById('pay-months').addEventListener('change', () => {
       const memberId = document.getElementById('pay-member-id').value;
       const member = state.members.find((m) => m.id === memberId);
       const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
       if (member) {
-        document.getElementById('pay-amount').value = (Number(member.monthlyFee) || 0) * months;
+        const total = (Number(member.monthlyFee) || 0) * months;
+        document.getElementById('pay-total-charge').value = total;
+        document.getElementById('pay-amount').value = total;
       }
       updatePaymentPreview();
     });
+    document.getElementById('pay-total-charge').addEventListener('input', updatePaymentPreview);
+    document.getElementById('pay-amount').addEventListener('input', updatePaymentPreview);
     document.getElementById('pay-date').addEventListener('change', updatePaymentPreview);
 
     // Backup & Restore modal events
@@ -1623,14 +1842,20 @@
     const saved = await GymApp.DB.loadState();
     if (saved && Array.isArray(saved.members)) {
       state = saved;
-      // Backfill demo birthdays seamlessly if user already opened the initial demo before this update
-      if (state.isDemo && state.members.some((m) => !m.birthDate)) {
+      // Backfill demo birthdays & sample balances seamlessly for existing demo sessions
+      if (state.isDemo) {
         const freshDemo = GymApp.createDemoState();
-        const bdayById = new Map(freshDemo.members.map((m) => [m.id, m.birthDate]));
+        const demoById = new Map(freshDemo.members.map((m) => [m.id, m]));
         let updated = false;
         state.members.forEach((m) => {
-          if (!m.birthDate && bdayById.has(m.id)) {
-            m.birthDate = bdayById.get(m.id);
+          const ref = demoById.get(m.id);
+          if (!ref) return;
+          if (!m.birthDate && ref.birthDate) {
+            m.birthDate = ref.birthDate;
+            updated = true;
+          }
+          if (m.pendingBalance === undefined) {
+            m.pendingBalance = ref.pendingBalance || 0;
             updated = true;
           }
         });

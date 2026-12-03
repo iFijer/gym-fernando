@@ -172,14 +172,14 @@
               <span class="metric-foot">Más de 7 días vigentes</span>
             </div>
             <div class="metric-card">
-              <span class="metric-label">Por vencer (≤ 7 días)</span>
+              <span class="metric-label">Por vencer / Vencidos</span>
               <span class="metric-value warn" id="kpi-expiring-members">0</span>
-              <span class="metric-foot">Listados en pestaña Avisos</span>
+              <span class="metric-foot" id="kpi-expired-foot">0 vencidos · Ver en Avisos</span>
             </div>
             <div class="metric-card">
-              <span class="metric-label">Mensualidad vencida</span>
-              <span class="metric-value danger" id="kpi-expired-members">0</span>
-              <span class="metric-foot">Pendientes de renovación</span>
+              <span class="metric-label">Saldos por cobrar</span>
+              <span class="metric-value danger" id="kpi-pending-balance">$0</span>
+              <span class="metric-foot" id="kpi-pending-count">0 clientes con saldo</span>
             </div>
           </div>
 
@@ -198,6 +198,7 @@
                 <button type="button" class="filter-pill" data-filter="active">Activos</button>
                 <button type="button" class="filter-pill" data-filter="expiring">Por vencer</button>
                 <button type="button" class="filter-pill" data-filter="expired">Vencidos</button>
+                <button type="button" class="filter-pill" data-filter="balance" id="filter-pill-balance">Con saldo</button>
               </div>
 
               <div class="filter-group" id="member-view-toggle" role="group" aria-label="Modo de visualización">
@@ -219,7 +220,7 @@
                     <th>Estado</th>
                     <th>Días restantes</th>
                     <th>Vencimiento</th>
-                    <th class="num">Mensualidad</th>
+                    <th class="num">Saldo</th>
                     <th class="num">Acciones</th>
                   </tr>
                 </thead>
@@ -534,6 +535,12 @@
               </label>
             </div>
 
+            <div class="form-field" id="initial-paid-wrap">
+              <label for="member-initial-paid">Monto que paga hoy</label>
+              <input type="number" id="member-initial-paid" min="0" step="1" />
+              <span class="field-hint" id="member-initial-paid-hint">Si paga menos de la mensualidad, la diferencia queda como saldo pendiente.</span>
+            </div>
+
             <div class="form-field" id="initial-method-wrap">
               <label for="member-initial-method">Método del pago inicial</label>
               <select id="member-initial-method">
@@ -541,6 +548,12 @@
                 <option value="Transferencia">Transferencia</option>
                 <option value="Tarjeta">Tarjeta</option>
               </select>
+            </div>
+
+            <div class="form-field" id="edit-balance-wrap" style="display:none;">
+              <label for="member-pending-balance">Saldo pendiente actual</label>
+              <input type="number" id="member-pending-balance" min="0" step="1" value="0" />
+              <span class="field-hint">Puedes ajustar manualmente el adeudo si es necesario.</span>
             </div>
 
             <div class="form-field full">
@@ -557,13 +570,13 @@
     </div>
   </div>
 
-  <!-- ======================== MODAL: REGISTRAR PAGO / RENOVAR ======================== -->
+  <!-- ======================== MODAL: REGISTRAR PAGO / ABONO / LIQUIDAR ======================== -->
   <div class="modal-backdrop" id="modal-payment" role="dialog" aria-modal="true" aria-labelledby="modal-payment-title">
     <div class="modal-dialog">
       <div class="modal-header">
         <div>
-          <h2 id="modal-payment-title">Registrar pago de mensualidad</h2>
-          <p>Renueva los días vigentes y registra el ingreso automáticamente.</p>
+          <h2 id="modal-payment-title">Registrar pago o abono</h2>
+          <p id="modal-payment-desc">Cobra la mensualidad completa, registra un abono parcial o liquida saldo pendiente.</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="modal-payment" aria-label="Cerrar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -572,12 +585,18 @@
       <form id="form-payment">
         <div class="modal-body">
           <input type="hidden" id="pay-member-id" />
+          <input type="hidden" id="pay-mode" value="renewal" />
 
           <div class="renewal-summary" id="pay-member-summary"></div>
 
+          <div class="pay-mode-tabs" id="pay-mode-tabs" style="display:none;" role="tablist">
+            <button type="button" class="pay-mode-tab active" data-pay-mode="renewal">Renovar mensualidad</button>
+            <button type="button" class="pay-mode-tab" data-pay-mode="balance">Abonar / Liquidar saldo</button>
+          </div>
+
           <div class="form-grid">
-            <div class="form-field">
-              <label for="pay-months">Periodo a pagar</label>
+            <div class="form-field" id="pay-months-field">
+              <label for="pay-months">Periodo a renovar</label>
               <select id="pay-months">
                 <option value="1">1 mes (mensualidad)</option>
                 <option value="2">2 meses</option>
@@ -587,14 +606,15 @@
               </select>
             </div>
 
-            <div class="form-field">
-              <label for="pay-amount">Monto recibido</label>
-              <input type="number" id="pay-amount" min="0" step="1" required />
+            <div class="form-field" id="pay-total-charge-field">
+              <label for="pay-total-charge">Costo total del periodo</label>
+              <input type="number" id="pay-total-charge" min="0" step="1" />
             </div>
 
-            <div class="form-field">
-              <label for="pay-date">Fecha del pago</label>
-              <input type="date" id="pay-date" required />
+            <div class="form-field" id="pay-amount-field">
+              <label for="pay-amount" id="pay-amount-label">Monto que paga hoy</label>
+              <input type="number" id="pay-amount" min="0" step="1" required />
+              <span class="field-hint" id="pay-amount-hint">Si paga menos del costo total, el resto se guarda como saldo pendiente.</span>
             </div>
 
             <div class="form-field">
@@ -606,15 +626,24 @@
               </select>
             </div>
 
-            <div class="form-field full">
+            <div class="form-field">
+              <label for="pay-date">Fecha del pago</label>
+              <input type="date" id="pay-date" required />
+            </div>
+
+            <div class="form-field">
               <label for="pay-notes">Nota del pago (opcional)</label>
-              <input type="text" id="pay-notes" placeholder="Ej. Folio transferencia, descuento, etc." />
+              <input type="text" id="pay-notes" placeholder="Ej. Abono 1/2, folio..." />
             </div>
           </div>
 
           <div class="renewal-preview-box" id="pay-renewal-preview">
-            <span>Nuevo vencimiento estimado:</span>
+            <span id="pay-preview-label">Nuevo vencimiento estimado:</span>
             <strong id="pay-new-exp-text">—</strong>
+          </div>
+          <div class="renewal-preview-box warn" id="pay-balance-preview" style="display:none;margin-top:8px;">
+            <span id="pay-balance-preview-label">Saldo pendiente resultante:</span>
+            <strong id="pay-balance-preview-val">$0</strong>
           </div>
         </div>
         <div class="modal-footer">

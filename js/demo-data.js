@@ -47,6 +47,7 @@
         joinDate: isoOffset(-152),
         expirationDate: isoOffset(2), // En 2 días -> aparece en Avisos
         monthlyFee: 650,
+        pendingBalance: 0,
         notes: 'Entrena por las mañanas (7:00 AM). Plan pesas + cardio.'
       },
       {
@@ -59,6 +60,7 @@
         joinDate: isoOffset(-210),
         expirationDate: isoOffset(21), // Activa
         monthlyFee: 650,
+        pendingBalance: 0,
         notes: 'Clases grupales y zona funcional.'
       },
       {
@@ -71,7 +73,8 @@
         joinDate: isoOffset(-124),
         expirationDate: isoOffset(0), // Vence hoy -> aparece en Avisos
         monthlyFee: 700,
-        notes: 'Incluye locker personal #14.'
+        pendingBalance: 250, // Ejemplo de saldo pendiente
+        notes: 'Incluye locker personal #14. Quedó a deber $250 del mes pasado.'
       },
       {
         id: 'CLI-104',
@@ -83,6 +86,7 @@
         joinDate: isoOffset(-95),
         expirationDate: isoOffset(5), // En 5 días -> aparece en Avisos
         monthlyFee: 550,
+        pendingBalance: 150, // Ejemplo de saldo pendiente
         notes: 'Tarifa estudiante vigente.'
       },
       {
@@ -95,6 +99,7 @@
         joinDate: isoOffset(-185),
         expirationDate: isoOffset(-2), // Vencido hace 2 días -> aparece en Avisos
         monthlyFee: 650,
+        pendingBalance: 0,
         notes: 'Entrenamiento de fuerza y movilidad.'
       },
       {
@@ -107,6 +112,7 @@
         joinDate: isoOffset(-64),
         expirationDate: isoOffset(26), // Activa
         monthlyFee: 550,
+        pendingBalance: 0,
         notes: 'Tarifa estudiante. Horario vespertino.'
       }
     ];

@@ -340,6 +340,7 @@
         'Fecha Inscripción',
         'Fecha Vencimiento',
         'Mensualidad',
+        'Saldo Pendiente',
         'Tiene Foto',
         'Notas'
       ]
@@ -359,6 +360,7 @@
         m.joinDate || '',
         m.expirationDate || '',
         { v: Number(m.monthlyFee) || 0, t: 'n', s: 2 },
+        { v: Number(m.pendingBalance) || 0, t: 'n', s: 2 },
         m.photo ? 'Sí' : 'No',
         m.notes || ''
       ]);
@@ -456,7 +458,7 @@
     const bytes = createWorkbookBytes([
       {
         name: 'Clientes',
-        colWidths: [14, 28, 8, 19, 16, 14, 16, 16, 18, 14, 12, 28],
+        colWidths: [14, 28, 8, 19, 16, 14, 16, 16, 18, 14, 16, 12, 28],
         rows: clientRows
       },
       {
