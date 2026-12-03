@@ -1,0 +1,1365 @@
+/* ==========================================================================
+   Gym Fernando — Main Application Controller
+   ========================================================================== */
+
+(function (global) {
+  'use strict';
+
+  const GymApp = (global.GymApp = global.GymApp || {});
+
+  // --------------------------------------------------------------------------
+  // State
+  // --------------------------------------------------------------------------
+  let state = null;
+  const ui = {
+    activeView: 'clientes',
+    memberSearch: '',
+    memberFilter: 'all', // all | active | expiring | expired
+    memberViewMode: 'grid', // grid | table
+    alertFilter: 'all', // all | soon | overdue
+    selectedYear: new Date().getFullYear(),
+    selectedMonth: null, // null | 0..11
+    draftPhoto: '',
+    cameraStream: null,
+    chart: null,
+    demoBannerDismissed: false
+  };
+
+  // --------------------------------------------------------------------------
+  // Date & Formatting Utilities (local noon to avoid UTC/DST drift)
+  // --------------------------------------------------------------------------
+  function todayISO() {
+    const d = new Date();
+    return formatDateISO(d);
+  }
+
+  function formatDateISO(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function parseISODate(iso) {
+    if (!iso || typeof iso !== 'string') return null;
+    const parts = iso.split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+    return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0);
+  }
+
+  function daysRemaining(expirationISO) {
+    const exp = parseISODate(expirationISO);
+    if (!exp) return -999;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+    return Math.round((exp.getTime() - today.getTime()) / 86400000);
+  }
+
+  function addMonthsISO(baseISO, monthsToAdd) {
+    const base = parseISODate(baseISO) || new Date();
+    const targetMonth = base.getMonth() + Number(monthsToAdd || 1);
+    const targetYear = base.getFullYear() + Math.floor(targetMonth / 12);
+    const normalizedMonth = ((targetMonth % 12) + 12) % 12;
+    const maxDay = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+    const day = Math.min(base.getDate(), maxDay);
+    return formatDateISO(new Date(targetYear, normalizedMonth, day, 12, 0, 0, 0));
+  }
+
+  function formatDateHuman(iso) {
+    const d = parseISODate(iso);
+    if (!d) return '—';
+    const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    return `${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  }
+
+  function formatCurrency(amount) {
+    const sym = (state && state.settings && state.settings.currencySymbol) || '$';
+    const num = Number(amount) || 0;
+    return sym + num.toLocaleString('es-MX', {
+      minimumFractionDigits: num % 1 === 0 ? 0 : 2,
+      maximumFractionDigits: 2
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getInitials(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function generateId(prefix) {
+    const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const ts = Date.now().toString(36).slice(-4).toUpperCase();
+    return `${prefix}-${ts}${rand}`;
+  }
+
+  function getAlertThreshold() {
+    return Math.max(1, Number(state && state.settings && state.settings.alertDays) || 7);
+  }
+
+  function getMemberStatus(member) {
+    const days = daysRemaining(member.expirationDate);
+    const threshold = getAlertThreshold();
+    if (days < 0) return { key: 'expired', days, label: `Vencido hace ${Math.abs(days)} ${Math.abs(days) === 1 ? 'día' : 'días'}`, badgeClass: 'badge-danger', barClass: 'danger' };
+    if (days === 0) return { key: 'expiring', days, label: 'Vence hoy', badgeClass: 'badge-danger', barClass: 'danger' };
+    if (days <= threshold) return { key: 'expiring', days, label: days === 1 ? 'Falta 1 día' : `Faltan ${days} días`, badgeClass: 'badge-warn', barClass: 'warn' };
+    return { key: 'active', days, label: `${days} días restantes`, badgeClass: 'badge-ok', barClass: 'ok' };
+  }
+
+  function renderAvatarHtml(member, sizeClass) {
+    const cls = sizeClass ? `avatar ${sizeClass}` : 'avatar';
+    if (member && member.photo) {
+      return `<img class="${cls}" src="${member.photo}" alt="Foto de ${escapeHtml(member.fullName)}" loading="lazy" />`;
+    }
+    return `<div class="${cls} avatar-initials" aria-hidden="true">${escapeHtml(getInitials(member ? member.fullName : ''))}</div>`;
+  }
+
+  // --------------------------------------------------------------------------
+  // Toast Notifications
+  // --------------------------------------------------------------------------
+  function showToast(message, type) {
+    const region = document.getElementById('toast-region');
+    if (!region) return;
+    const el = document.createElement('div');
+    el.className = `toast ${type === 'error' ? 'toast-error' : 'toast-success'}`;
+    el.textContent = message;
+    region.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(8px)';
+      el.style.transition = 'opacity 180ms ease, transform 180ms ease';
+      setTimeout(() => el.remove(), 200);
+    }, 3400);
+  }
+
+  // --------------------------------------------------------------------------
+  // Persistence & Auto-Sync
+  // --------------------------------------------------------------------------
+  async function persistState(silentAutoSync) {
+    await GymApp.DB.saveState(state);
+
+    // If user linked a local Excel file (e.g. inside Google Drive Desktop folder), update it automatically
+    const linked = GymApp.DB.getLinkedStatus();
+    if (linked.excelName) {
+      try {
+        const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
+        await GymApp.DB.writeLinkedExcel(blob);
+        const now = new Date();
+        const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        updateSyncPill(`Sincronizado: ${linked.excelName}`, `Actualizado hoy ${hhmm}`, true);
+      } catch (err) {
+        if (!silentAutoSync) {
+          showToast('No se pudo actualizar el Excel vinculado. Usa "Descargar Excel".', 'error');
+        }
+      }
+    }
+  }
+
+  function updateSyncPill(title, subtitle, isLinked) {
+    const dot = document.getElementById('sync-dot');
+    const titleEl = document.getElementById('sync-title');
+    const subEl = document.getElementById('sync-subtitle');
+    if (dot) dot.classList.toggle('linked', Boolean(isLinked));
+    if (titleEl) titleEl.textContent = title;
+    if (subEl) subEl.textContent = subtitle;
+  }
+
+  // --------------------------------------------------------------------------
+  // Navigation & Topbar
+  // --------------------------------------------------------------------------
+  const VIEW_META = {
+    clientes: {
+      title: 'Clientes',
+      subtitle: 'Registro de miembros, fotografías y días restantes de mensualidad'
+    },
+    avisos: {
+      title: 'Avisos de vencimiento',
+      subtitle: 'Clientes con 7 días o menos restantes · Cobra desde aquí para quitarlos del listado'
+    },
+    ingresos: {
+      title: 'Ingresos mensuales',
+      subtitle: 'Totales recaudados, gráficas por mes e historial de pagos'
+    }
+  };
+
+  function switchView(viewName) {
+    ui.activeView = viewName;
+    document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === viewName);
+    });
+    document.querySelectorAll('.view-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === `view-${viewName}`);
+    });
+
+    const meta = VIEW_META[viewName] || VIEW_META.clientes;
+    document.getElementById('page-title').textContent = meta.title;
+    document.getElementById('page-subtitle').textContent =
+      viewName === 'avisos'
+        ? `Clientes con ${getAlertThreshold()} días o menos restantes · Cobra desde aquí para quitarlos del listado`
+        : meta.subtitle;
+
+    closeMobileSidebar();
+
+    if (viewName === 'ingresos') {
+      renderIngresos();
+    } else if (viewName === 'avisos') {
+      renderAvisos();
+    } else {
+      renderClientes();
+    }
+  }
+
+  function closeMobileSidebar() {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebar-overlay').classList.remove('open');
+  }
+
+  // --------------------------------------------------------------------------
+  // Master Render
+  // --------------------------------------------------------------------------
+  function renderAll() {
+    const gymName = (state.settings && state.settings.gymName) || 'Gym Fernando';
+    document.getElementById('sidebar-gym-name').textContent = gymName;
+    document.title = `${gymName} — Control Local de Clientes, Pagos e Ingresos`;
+
+    // Demo banner visibility
+    const demoBanner = document.getElementById('demo-banner');
+    demoBanner.style.display = state.isDemo && !ui.demoBannerDismissed ? 'flex' : 'none';
+
+    updateGlobalCounters();
+    renderClientes();
+    renderAvisos();
+    renderIngresos();
+  }
+
+  function updateGlobalCounters() {
+    const threshold = getAlertThreshold();
+    let activeCount = 0;
+    let expiringCount = 0;
+    let expiredCount = 0;
+
+    state.members.forEach((m) => {
+      const d = daysRemaining(m.expirationDate);
+      if (d < 0) expiredCount++;
+      else if (d <= threshold) expiringCount++;
+      else activeCount++;
+    });
+
+    const totalAlerts = expiringCount + expiredCount;
+    const badge = document.getElementById('avisos-badge');
+    badge.textContent = String(totalAlerts);
+    badge.classList.toggle('zero', totalAlerts === 0);
+
+    document.getElementById('kpi-total-members').textContent = String(state.members.length);
+    document.getElementById('kpi-active-members').textContent = String(activeCount);
+    document.getElementById('kpi-expiring-members').textContent = String(expiringCount);
+    document.getElementById('kpi-expired-members').textContent = String(expiredCount);
+
+    document.getElementById('alerts-soon-count').textContent = String(expiringCount);
+    document.getElementById('alerts-overdue-count').textContent = String(expiredCount);
+  }
+
+  // --------------------------------------------------------------------------
+  // View 1: Clientes
+  // --------------------------------------------------------------------------
+  function getFilteredMembers() {
+    const query = ui.memberSearch.trim().toLowerCase();
+    return state.members
+      .map((m) => ({ member: m, status: getMemberStatus(m) }))
+      .filter(({ member, status }) => {
+        if (ui.memberFilter !== 'all' && status.key !== ui.memberFilter) return false;
+        if (query) {
+          const hay = `${member.fullName} ${member.phone || ''} ${member.id}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.status.days - b.status.days);
+  }
+
+  function renderClientes() {
+    const list = getFilteredMembers();
+    const gridEl = document.getElementById('members-grid');
+    const tableWrap = document.getElementById('members-table-wrap');
+    const tbody = document.getElementById('members-table-body');
+    const emptyEl = document.getElementById('members-empty');
+
+    if (list.length === 0) {
+      gridEl.style.display = 'none';
+      tableWrap.style.display = 'none';
+      emptyEl.style.display = 'block';
+      return;
+    }
+
+    emptyEl.style.display = 'none';
+
+    if (ui.memberViewMode === 'grid') {
+      gridEl.style.display = 'grid';
+      tableWrap.style.display = 'none';
+      gridEl.innerHTML = list.map(({ member, status }) => {
+        const pct = Math.max(0, Math.min(100, Math.round((Math.max(0, status.days) / 30) * 100)));
+        return `
+          <article class="member-card" data-member-id="${escapeHtml(member.id)}">
+            <div class="member-card-top">
+              ${renderAvatarHtml(member)}
+              <div class="member-identity">
+                <div class="member-name">${escapeHtml(member.fullName)}</div>
+                <div class="member-meta">
+                  <span class="badge ${status.badgeClass}">${status.key === 'active' ? 'Activo' : status.key === 'expiring' ? 'Por vencer' : 'Vencido'}</span>
+                  <span>${escapeHtml(member.age)} años</span>
+                  ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <div class="membership-meter">
+              <div class="meter-row">
+                <span class="meter-days">${escapeHtml(status.label)}</span>
+                <span class="meter-date">Vence ${formatDateHuman(member.expirationDate)}</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill ${status.barClass}" style="width: ${status.days < 0 ? 100 : Math.max(6, pct)}%;"></div>
+              </div>
+            </div>
+
+            <div class="member-card-actions">
+              <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">
+                Registrar pago
+              </button>
+              <div class="member-card-actions-right">
+                <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">Ver ficha</button>
+                <button type="button" class="btn btn-ghost btn-icon" data-action="edit" data-id="${escapeHtml(member.id)}" title="Editar cliente" aria-label="Editar ${escapeHtml(member.fullName)}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                </button>
+                <button type="button" class="btn btn-danger-ghost btn-icon" data-action="delete" data-id="${escapeHtml(member.id)}" title="Eliminar cliente" aria-label="Eliminar ${escapeHtml(member.fullName)}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    } else {
+      gridEl.style.display = 'none';
+      tableWrap.style.display = 'block';
+      tbody.innerHTML = list.map(({ member, status }) => `
+        <tr>
+          <td>
+            <div class="member-cell">
+              ${renderAvatarHtml(member, 'avatar-sm')}
+              <div>
+                <div class="member-cell-name">${escapeHtml(member.fullName)}</div>
+                <div class="member-cell-sub">${escapeHtml(member.phone || member.id)}</div>
+              </div>
+            </div>
+          </td>
+          <td class="tabular">${escapeHtml(member.age)} años</td>
+          <td><span class="badge ${status.badgeClass}">${status.key === 'active' ? 'Activo' : status.key === 'expiring' ? 'Por vencer' : 'Vencido'}</span></td>
+          <td class="tabular" style="font-weight:600;">${escapeHtml(status.label)}</td>
+          <td class="tabular">${formatDateHuman(member.expirationDate)}</td>
+          <td class="num">${formatCurrency(member.monthlyFee)}</td>
+          <td class="num">
+            <div style="display:inline-flex;gap:6px;">
+              <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">Pagar</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">Ficha</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${escapeHtml(member.id)}">Editar</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // View 2: Avisos (<= 7 días o vencidos)
+  // --------------------------------------------------------------------------
+  function renderAvisos() {
+    const threshold = getAlertThreshold();
+    const listEl = document.getElementById('alerts-list');
+    const emptyEl = document.getElementById('alerts-empty');
+
+    const alertMembers = state.members
+      .map((m) => ({ member: m, status: getMemberStatus(m) }))
+      .filter(({ status }) => {
+        if (status.days > threshold) return false;
+        if (ui.alertFilter === 'soon') return status.days >= 0 && status.days <= threshold;
+        if (ui.alertFilter === 'overdue') return status.days < 0;
+        return true;
+      })
+      .sort((a, b) => a.status.days - b.status.days);
+
+    if (alertMembers.length === 0) {
+      listEl.innerHTML = '';
+      emptyEl.style.display = 'block';
+      return;
+    }
+
+    emptyEl.style.display = 'none';
+    listEl.innerHTML = alertMembers.map(({ member, status }) => `
+      <div class="alert-row" data-alert-member-id="${escapeHtml(member.id)}">
+        ${renderAvatarHtml(member)}
+        <div class="member-identity">
+          <div class="member-name">${escapeHtml(member.fullName)}</div>
+          <div class="member-meta">
+            <span>${escapeHtml(member.age)} años</span>
+            ${member.phone ? `<span>· ${escapeHtml(member.phone)}</span>` : ''}
+          </div>
+        </div>
+        <div class="alert-countdown">
+          <span class="badge ${status.badgeClass}" style="align-self:flex-start;">${escapeHtml(status.label)}</span>
+          <span class="meter-date">Vencimiento: ${formatDateHuman(member.expirationDate)}</span>
+        </div>
+        <div class="alert-fee">
+          ${formatCurrency(member.monthlyFee)}
+          <span>mensualidad</span>
+        </div>
+        <div class="alert-actions">
+          <button type="button" class="btn btn-success" data-action="pay-alert" data-id="${escapeHtml(member.id)}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Registrar pago</span>
+          </button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // --------------------------------------------------------------------------
+  // View 3: Ingresos Mensuales
+  // --------------------------------------------------------------------------
+  function getAvailableYears() {
+    const years = new Set([new Date().getFullYear()]);
+    state.payments.forEach((p) => {
+      if (p.date && p.date.length >= 4) {
+        const y = parseInt(p.date.slice(0, 4), 10);
+        if (!Number.isNaN(y)) years.add(y);
+      }
+    });
+    return Array.from(years).sort((a, b) => b - a);
+  }
+
+  function renderIngresos() {
+    const years = getAvailableYears();
+    if (!years.includes(ui.selectedYear)) {
+      years.push(ui.selectedYear);
+      years.sort((a, b) => b - a);
+    }
+
+    const selectEl = document.getElementById('income-year-select');
+    selectEl.innerHTML = years
+      .map((y) => `<option value="${y}" ${y === ui.selectedYear ? 'selected' : ''}>${y}</option>`)
+      .join('');
+
+    const yearPayments = state.payments.filter(
+      (p) => p.date && p.date.startsWith(`${ui.selectedYear}-`)
+    );
+
+    const monthly = Array.from({ length: 12 }, (_, idx) => ({
+      monthIdx: idx,
+      total: 0,
+      count: 0
+    }));
+
+    yearPayments.forEach((p) => {
+      const m = parseInt(p.date.slice(5, 7), 10) - 1;
+      if (m >= 0 && m < 12) {
+        monthly[m].total += Number(p.amount) || 0;
+        monthly[m].count += 1;
+      }
+    });
+
+    // KPIs
+    const now = new Date();
+    const isCurrentYear = ui.selectedYear === now.getFullYear();
+    const focusMonthIdx = ui.selectedMonth !== null ? ui.selectedMonth : (isCurrentYear ? now.getMonth() : 11);
+    const focusMonth = monthly[focusMonthIdx];
+    const yearTotal = monthly.reduce((sum, m) => sum + m.total, 0);
+    const activeMonths = monthly.filter((m) => m.total > 0);
+    const avgMonth = activeMonths.length ? yearTotal / activeMonths.length : 0;
+
+    let bestMonth = null;
+    monthly.forEach((m) => {
+      if (m.total > 0 && (!bestMonth || m.total > bestMonth.total)) {
+        bestMonth = m;
+      }
+    });
+
+    document.getElementById('kpi-current-month-label').textContent =
+      `Ingresos de ${GymApp.FULL_MONTHS[focusMonthIdx]}`;
+    document.getElementById('kpi-month-income').textContent = formatCurrency(focusMonth.total);
+    document.getElementById('kpi-month-count').textContent =
+      `${focusMonth.count} ${focusMonth.count === 1 ? 'pago registrado' : 'pagos registrados'}`;
+
+    document.getElementById('kpi-year-label').textContent = `Total del año ${ui.selectedYear}`;
+    document.getElementById('kpi-year-income').textContent = formatCurrency(yearTotal);
+    document.getElementById('kpi-year-count').textContent =
+      `${yearPayments.length} ${yearPayments.length === 1 ? 'pago en el año' : 'pagos en el año'}`;
+
+    document.getElementById('kpi-avg-month').textContent = formatCurrency(avgMonth);
+    document.getElementById('kpi-best-month').textContent =
+      bestMonth ? GymApp.FULL_MONTHS[bestMonth.monthIdx] : '—';
+    document.getElementById('kpi-best-month-val').textContent =
+      bestMonth ? `${formatCurrency(bestMonth.total)} (${bestMonth.count} pagos)` : 'Sin datos aún';
+
+    // Update Canvas Chart
+    if (ui.chart) {
+      ui.chart.setData(monthly, ui.selectedMonth);
+    }
+
+    // Monthly Breakdown Table
+    const breakdownBody = document.getElementById('monthly-breakdown-body');
+    breakdownBody.innerHTML = monthly.map((m, idx) => {
+      let deltaHtml = '<span class="delta-flat">—</span>';
+      if (idx > 0 && monthly[idx - 1].total > 0 && m.total > 0) {
+        const pct = Math.round(((m.total - monthly[idx - 1].total) / monthly[idx - 1].total) * 100);
+        if (pct > 0) deltaHtml = `<span class="delta-up">+${pct}%</span>`;
+        else if (pct < 0) deltaHtml = `<span class="delta-down">${pct}%</span>`;
+        else deltaHtml = '<span class="delta-flat">0%</span>';
+      }
+      const isSelected = ui.selectedMonth === idx;
+      return `
+        <tr data-month-row="${idx}" style="cursor:pointer;${isSelected ? 'background:#FCEEE9;' : ''}">
+          <td style="font-weight:${isSelected ? '700' : '500'};">${GymApp.FULL_MONTHS[idx]}</td>
+          <td class="num">${m.count}</td>
+          <td class="num" style="font-weight:600;">${formatCurrency(m.total)}</td>
+          <td class="num">${deltaHtml}</td>
+        </tr>
+      `;
+    }).join('');
+
+    // Payments History Table
+    const filteredPayments = yearPayments
+      .filter((p) => {
+        if (ui.selectedMonth === null) return true;
+        return parseInt(p.date.slice(5, 7), 10) - 1 === ui.selectedMonth;
+      })
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    const clearBtn = document.getElementById('btn-clear-month-filter');
+    clearBtn.style.display = ui.selectedMonth !== null ? 'inline-flex' : 'none';
+    document.getElementById('payments-history-title').textContent =
+      ui.selectedMonth !== null
+        ? `Pagos de ${GymApp.FULL_MONTHS[ui.selectedMonth]} ${ui.selectedYear}`
+        : `Historial de pagos ${ui.selectedYear}`;
+    document.getElementById('payments-history-subtitle').textContent =
+      `${filteredPayments.length} ${filteredPayments.length === 1 ? 'registro' : 'registros'}`;
+
+    const historyBody = document.getElementById('payments-history-body');
+    if (filteredPayments.length === 0) {
+      historyBody.innerHTML = `
+        <tr>
+          <td colspan="5" style="text-align:center;color:var(--ink-muted);padding:34px 16px;">
+            No hay pagos registrados en este periodo.
+          </td>
+        </tr>
+      `;
+    } else {
+      historyBody.innerHTML = filteredPayments.map((p) => `
+        <tr>
+          <td class="tabular">${formatDateHuman(p.date)}</td>
+          <td>
+            <div style="font-weight:600;">${escapeHtml(p.memberName)}</div>
+            <div style="font-size:0.75rem;color:var(--ink-muted);">${escapeHtml(p.concept || 'Mensualidad')}${p.months > 1 ? ` · ${p.months} meses` : ''}</div>
+          </td>
+          <td>${escapeHtml(p.method || 'Efectivo')}</td>
+          <td class="num" style="font-weight:700;color:var(--status-ok);">${formatCurrency(p.amount)}</td>
+          <td class="num">
+            <button type="button" class="btn btn-danger-ghost btn-icon" data-delete-payment="${escapeHtml(p.id)}" title="Eliminar registro de pago" aria-label="Eliminar pago">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Modals Helpers
+  // --------------------------------------------------------------------------
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('open');
+  }
+
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
+    if (id === 'modal-member') stopCamera();
+  }
+
+  // --------------------------------------------------------------------------
+  // Member Form Modal (Create / Edit + Photo Upload & Webcam)
+  // --------------------------------------------------------------------------
+  function updatePhotoPreview(dataUrl) {
+    ui.draftPhoto = dataUrl || '';
+    const box = document.getElementById('member-photo-preview');
+    const removeBtn = document.getElementById('btn-remove-photo');
+    if (ui.draftPhoto) {
+      box.innerHTML = `<img src="${ui.draftPhoto}" alt="Vista previa de fotografía" />`;
+      removeBtn.style.display = 'inline-flex';
+    } else {
+      box.innerHTML = `
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>`;
+      removeBtn.style.display = 'none';
+    }
+  }
+
+  function compressImageToSquareDataUrl(imgSource, size) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    const srcW = imgSource.videoWidth || imgSource.naturalWidth || imgSource.width;
+    const srcH = imgSource.videoHeight || imgSource.naturalHeight || imgSource.height;
+    const side = Math.min(srcW, srcH);
+    const sx = (srcW - side) / 2;
+    const sy = (srcH - side) / 2;
+
+    ctx.drawImage(imgSource, sx, sy, side, side, 0, 0, size, size);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  }
+
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('Tu navegador no permite acceso a la cámara. Sube una fotografía desde archivo.', 'error');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } },
+        audio: false
+      });
+      ui.cameraStream = stream;
+      const video = document.getElementById('camera-video');
+      video.srcObject = stream;
+      document.getElementById('camera-box').classList.add('open');
+    } catch (_) {
+      showToast('No se pudo activar la cámara. Verifica permisos o sube una foto desde tu PC.', 'error');
+    }
+  }
+
+  function stopCamera() {
+    if (ui.cameraStream) {
+      ui.cameraStream.getTracks().forEach((t) => t.stop());
+      ui.cameraStream = null;
+    }
+    const video = document.getElementById('camera-video');
+    if (video) video.srcObject = null;
+    const box = document.getElementById('camera-box');
+    if (box) box.classList.remove('open');
+  }
+
+  function openMemberModal(memberId) {
+    const isEdit = Boolean(memberId);
+    const member = isEdit ? state.members.find((m) => m.id === memberId) : null;
+
+    document.getElementById('modal-member-title').textContent = isEdit ? 'Editar cliente' : 'Registrar nuevo cliente';
+    document.getElementById('modal-member-desc').textContent = isEdit
+      ? 'Actualiza los datos personales, fotografía o fecha de vencimiento.'
+      : 'Captura los datos del miembro y su fotografía para el control de acceso y pagos.';
+    document.getElementById('btn-save-member').textContent = isEdit ? 'Guardar cambios' : 'Registrar cliente';
+
+    document.getElementById('member-id').value = member ? member.id : '';
+    document.getElementById('member-fullname').value = member ? member.fullName : '';
+    document.getElementById('member-age').value = member ? member.age : '';
+    document.getElementById('member-phone').value = member ? (member.phone || '') : '';
+    document.getElementById('member-fee').value = member
+      ? member.monthlyFee
+      : (state.settings.defaultMonthlyFee || 650);
+    document.getElementById('member-expiration').value = member
+      ? member.expirationDate
+      : addMonthsISO(todayISO(), 1);
+    document.getElementById('member-notes').value = member ? (member.notes || '') : '';
+    document.getElementById('member-photo-file').value = '';
+
+    // Show initial payment option only when creating a new member
+    const initPayWrap = document.getElementById('initial-payment-wrap');
+    const initMethodWrap = document.getElementById('initial-method-wrap');
+    const initCheckbox = document.getElementById('member-record-initial-payment');
+    initPayWrap.style.display = isEdit ? 'none' : 'flex';
+    initCheckbox.checked = !isEdit;
+    initMethodWrap.style.display = isEdit ? 'none' : 'flex';
+
+    updatePhotoPreview(member ? member.photo : '');
+    openModal('modal-member');
+    setTimeout(() => document.getElementById('member-fullname').focus(), 60);
+  }
+
+  async function handleSaveMember(e) {
+    e.preventDefault();
+    const id = document.getElementById('member-id').value;
+    const fullName = document.getElementById('member-fullname').value.trim();
+    const age = parseInt(document.getElementById('member-age').value, 10);
+    const phone = document.getElementById('member-phone').value.trim();
+    const monthlyFee = Math.max(0, Number(document.getElementById('member-fee').value) || 0);
+    const expirationDate = document.getElementById('member-expiration').value;
+    const notes = document.getElementById('member-notes').value.trim();
+
+    if (!fullName || Number.isNaN(age) || !expirationDate) {
+      showToast('Completa nombre completo, edad y fecha de vencimiento.', 'error');
+      return;
+    }
+
+    if (id) {
+      const existing = state.members.find((m) => m.id === id);
+      if (existing) {
+        existing.fullName = fullName;
+        existing.age = age;
+        existing.phone = phone;
+        existing.monthlyFee = monthlyFee;
+        existing.expirationDate = expirationDate;
+        existing.notes = notes;
+        existing.photo = ui.draftPhoto;
+      }
+      showToast(`Cliente actualizado: ${fullName}`);
+    } else {
+      const newMember = {
+        id: generateId('CLI'),
+        fullName,
+        age,
+        phone,
+        photo: ui.draftPhoto,
+        joinDate: todayISO(),
+        expirationDate,
+        monthlyFee,
+        notes
+      };
+      state.members.unshift(newMember);
+
+      if (document.getElementById('member-record-initial-payment').checked && monthlyFee > 0) {
+        const method = document.getElementById('member-initial-method').value || 'Efectivo';
+        state.payments.push({
+          id: generateId('PAG'),
+          memberId: newMember.id,
+          memberName: newMember.fullName,
+          date: todayISO(),
+          amount: monthlyFee,
+          months: 1,
+          method,
+          concept: 'Inscripción / 1ª Mensualidad',
+          newExpirationDate: expirationDate,
+          notes: ''
+        });
+      }
+      showToast(`Cliente registrado: ${fullName}`);
+    }
+
+    closeModal('modal-member');
+    await persistState();
+    renderAll();
+  }
+
+  async function handleDeleteMember(memberId) {
+    const member = state.members.find((m) => m.id === memberId);
+    if (!member) return;
+    const ok = global.confirm(
+      `¿Eliminar a "${member.fullName}" del listado de clientes?\n\nNota: Sus pagos históricos en Ingresos Mensuales se conservarán para no alterar tus reportes.`
+    );
+    if (!ok) return;
+    state.members = state.members.filter((m) => m.id !== memberId);
+    await persistState();
+    renderAll();
+    showToast(`Cliente eliminado: ${member.fullName}`);
+  }
+
+  // --------------------------------------------------------------------------
+  // Payment / Renewal Modal (works seamlessly from Avisos & Clientes)
+  // --------------------------------------------------------------------------
+  function computeNextExpiration(member, payDateISO, months) {
+    const remaining = daysRemaining(member.expirationDate);
+    // If still active/not expired yet, extend from current expirationDate so member keeps remaining days
+    const anchor = remaining >= 0 ? member.expirationDate : payDateISO;
+    return addMonthsISO(anchor, months);
+  }
+
+  function updatePaymentPreview() {
+    const memberId = document.getElementById('pay-member-id').value;
+    const member = state.members.find((m) => m.id === memberId);
+    if (!member) return;
+    const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+    const payDate = document.getElementById('pay-date').value || todayISO();
+    const nextExp = computeNextExpiration(member, payDate, months);
+    const nextDays = daysRemaining(nextExp);
+    document.getElementById('pay-new-exp-text').textContent =
+      `${formatDateHuman(nextExp)} (${nextDays} días restantes)`;
+  }
+
+  function openPaymentModal(memberId) {
+    const member = state.members.find((m) => m.id === memberId);
+    if (!member) return;
+    const status = getMemberStatus(member);
+
+    document.getElementById('pay-member-id').value = member.id;
+    document.getElementById('pay-months').value = '1';
+    document.getElementById('pay-amount').value = member.monthlyFee || state.settings.defaultMonthlyFee || 650;
+    document.getElementById('pay-date').value = todayISO();
+    document.getElementById('pay-method').value = 'Efectivo';
+    document.getElementById('pay-notes').value = '';
+
+    document.getElementById('pay-member-summary').innerHTML = `
+      ${renderAvatarHtml(member, 'avatar-sm')}
+      <div style="flex:1;min-width:0;">
+        <div style="font-weight:700;font-family:var(--font-display);">${escapeHtml(member.fullName)}</div>
+        <div style="font-size:0.8rem;color:var(--ink-secondary);">
+          Vencimiento actual: ${formatDateHuman(member.expirationDate)} · ${escapeHtml(status.label)}
+        </div>
+      </div>
+      <span class="badge ${status.badgeClass}">${status.key === 'active' ? 'Activo' : status.key === 'expiring' ? 'Por vencer' : 'Vencido'}</span>
+    `;
+
+    updatePaymentPreview();
+    openModal('modal-payment');
+  }
+
+  async function handleConfirmPayment(e) {
+    e.preventDefault();
+    const memberId = document.getElementById('pay-member-id').value;
+    const member = state.members.find((m) => m.id === memberId);
+    if (!member) return;
+
+    const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+    const amount = Math.max(0, Number(document.getElementById('pay-amount').value) || 0);
+    const payDate = document.getElementById('pay-date').value || todayISO();
+    const method = document.getElementById('pay-method').value || 'Efectivo';
+    const notes = document.getElementById('pay-notes').value.trim();
+
+    const newExp = computeNextExpiration(member, payDate, months);
+    member.expirationDate = newExp;
+
+    state.payments.push({
+      id: generateId('PAG'),
+      memberId: member.id,
+      memberName: member.fullName,
+      date: payDate,
+      amount,
+      months,
+      method,
+      concept: months === 1 ? 'Mensualidad' : `Renovación ${months} meses`,
+      newExpirationDate: newExp,
+      notes
+    });
+
+    closeModal('modal-payment');
+    await persistState();
+
+    // Animate row removal if paying from the Avisos tab
+    const alertRow = document.querySelector(`.alert-row[data-alert-member-id="${CSS.escape(member.id)}"]`);
+    const nowRemovedFromAlerts = daysRemaining(newExp) > getAlertThreshold();
+    if (alertRow && nowRemovedFromAlerts && ui.activeView === 'avisos') {
+      alertRow.classList.add('exiting');
+      setTimeout(() => {
+        renderAll();
+      }, 270);
+    } else {
+      renderAll();
+    }
+
+    showToast(`Pago de ${formatCurrency(amount)} registrado · ${member.fullName} renovado hasta ${formatDateHuman(newExp)}`);
+  }
+
+  // --------------------------------------------------------------------------
+  // Member Detail Modal
+  // --------------------------------------------------------------------------
+  function openDetailModal(memberId) {
+    const member = state.members.find((m) => m.id === memberId);
+    if (!member) return;
+    const status = getMemberStatus(member);
+    const history = state.payments
+      .filter((p) => p.memberId === member.id)
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    const totalPaid = history.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+    document.getElementById('modal-detail-body').innerHTML = `
+      <div class="detail-hero">
+        ${renderAvatarHtml(member, 'avatar-lg')}
+        <div style="min-width:0;flex:1;">
+          <h3 style="font-size:1.25rem;margin-bottom:4px;">${escapeHtml(member.fullName)}</h3>
+          <div style="font-size:0.86rem;color:var(--ink-secondary);margin-bottom:8px;">
+            ${escapeHtml(member.age)} años ${member.phone ? `· Tel. ${escapeHtml(member.phone)}` : ''} · ID ${escapeHtml(member.id)}
+          </div>
+          <span class="badge ${status.badgeClass}">${escapeHtml(status.label)}</span>
+        </div>
+      </div>
+
+      <div class="detail-info-grid">
+        <div class="detail-kv">
+          <span>Vencimiento actual</span>
+          <strong class="tabular">${formatDateHuman(member.expirationDate)}</strong>
+        </div>
+        <div class="detail-kv">
+          <span>Mensualidad</span>
+          <strong class="tabular">${formatCurrency(member.monthlyFee)}</strong>
+        </div>
+        <div class="detail-kv">
+          <span>Total pagado histórico</span>
+          <strong class="tabular">${formatCurrency(totalPaid)} (${history.length})</strong>
+        </div>
+      </div>
+
+      ${member.notes ? `<p style="font-size:0.86rem;color:var(--ink-secondary);margin-bottom:18px;padding:10px 13px;background:var(--bg-surface-subtle);border-radius:8px;border:1px solid var(--border-subtle);"><strong>Notas:</strong> ${escapeHtml(member.notes)}</p>` : ''}
+
+      <h4 style="font-size:0.9rem;margin-bottom:10px;">Historial de pagos del cliente</h4>
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Concepto</th>
+                <th>Método</th>
+                <th class="num">Monto</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${history.length === 0
+                ? '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:20px;">Sin pagos registrados aún.</td></tr>'
+                : history.map((p) => `
+                  <tr>
+                    <td class="tabular">${formatDateHuman(p.date)}</td>
+                    <td>${escapeHtml(p.concept || 'Mensualidad')}</td>
+                    <td>${escapeHtml(p.method || 'Efectivo')}</td>
+                    <td class="num" style="font-weight:700;color:var(--status-ok);">${formatCurrency(p.amount)}</td>
+                  </tr>
+                `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('modal-detail-footer').innerHTML = `
+      <button type="button" class="btn btn-secondary" data-close-modal="modal-detail">Cerrar</button>
+      <button type="button" class="btn btn-secondary" id="detail-btn-edit">Editar datos</button>
+      <button type="button" class="btn btn-success" id="detail-btn-pay">Registrar pago</button>
+    `;
+
+    document.getElementById('detail-btn-edit').onclick = () => {
+      closeModal('modal-detail');
+      openMemberModal(member.id);
+    };
+    document.getElementById('detail-btn-pay').onclick = () => {
+      closeModal('modal-detail');
+      openPaymentModal(member.id);
+    };
+
+    openModal('modal-detail');
+  }
+
+  // --------------------------------------------------------------------------
+  // Export, Backup, Restore & Local/Drive File Sync
+  // --------------------------------------------------------------------------
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 300);
+  }
+
+  function safeGymFilenamePrefix() {
+    const name = (state.settings && state.settings.gymName) || 'Gym_Fernando';
+    return name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Gym_Fernando';
+  }
+
+  function downloadExcelWorkbook() {
+    const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
+    const filename = `${safeGymFilenamePrefix()}_${todayISO()}.xlsx`;
+    triggerBlobDownload(blob, filename);
+    showToast(`Excel descargado: ${filename}`);
+  }
+
+  function downloadFullJsonBackup() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      app: 'GymFernandoLocal',
+      ...state
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const filename = `${safeGymFilenamePrefix()}_Respaldo_Completo_${todayISO()}.json`;
+    triggerBlobDownload(blob, filename);
+    showToast(`Respaldo completo descargado: ${filename}`);
+  }
+
+  function refreshBackupModalState() {
+    const linked = GymApp.DB.getLinkedStatus();
+    const desc = document.getElementById('linked-file-desc');
+    const unlinkBtn = document.getElementById('btn-unlink-files');
+    if (linked.excelName) {
+      desc.innerHTML = `Archivo vinculado activamente: <strong>${escapeHtml(linked.excelName)}</strong>. Cada cambio que realices actualizará este archivo automáticamente.`;
+      unlinkBtn.style.display = 'inline-flex';
+    } else {
+      desc.innerHTML = 'Vincula un archivo <strong>.xlsx</strong> dentro de tu carpeta de <strong>Google Drive en tu PC</strong> para que se actualice automáticamente tras cada cambio.';
+      unlinkBtn.style.display = 'none';
+    }
+  }
+
+  async function handleLinkExcelFile() {
+    try {
+      const filename = await GymApp.DB.pickLinkedExcelFile();
+      const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
+      await GymApp.DB.writeLinkedExcel(blob);
+      updateSyncPill(`Sincronizado: ${filename}`, 'Auto-guardado en Excel activo', true);
+      refreshBackupModalState();
+      showToast(`Archivo vinculado y guardado: ${filename}`);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      showToast(err.message || 'No se pudo vincular el archivo.', 'error');
+    }
+  }
+
+  async function handleRestoreJson(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!Array.isArray(parsed.members) || !Array.isArray(parsed.payments)) {
+        throw new Error('El archivo no tiene el formato de respaldo válido.');
+      }
+      const ok = global.confirm(
+        `¿Restaurar este respaldo?\n\nContiene ${parsed.members.length} clientes y ${parsed.payments.length} pagos.\nEsto reemplazará los datos actuales en tu navegador.`
+      );
+      if (!ok) return;
+
+      state = {
+        version: 1,
+        isDemo: false,
+        settings: {
+          gymName: (parsed.settings && parsed.settings.gymName) || 'Gym Fernando',
+          defaultMonthlyFee: Number(parsed.settings && parsed.settings.defaultMonthlyFee) || 650,
+          alertDays: Number(parsed.settings && parsed.settings.alertDays) || 7,
+          currencySymbol: (parsed.settings && parsed.settings.currencySymbol) || '$'
+        },
+        members: parsed.members,
+        payments: parsed.payments
+      };
+
+      await persistState();
+      closeModal('modal-backup');
+      renderAll();
+      showToast(`Respaldo restaurado: ${state.members.length} clientes y ${state.payments.length} pagos.`);
+    } catch (err) {
+      showToast(err.message || 'Error al leer el archivo de respaldo.', 'error');
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Settings Modal
+  // --------------------------------------------------------------------------
+  function openSettingsModal() {
+    document.getElementById('set-gym-name').value = state.settings.gymName || 'Gym Fernando';
+    document.getElementById('set-default-fee').value = state.settings.defaultMonthlyFee || 650;
+    document.getElementById('set-alert-days').value = state.settings.alertDays || 7;
+    document.getElementById('set-currency').value = state.settings.currencySymbol || '$';
+    openModal('modal-settings');
+  }
+
+  async function handleSaveSettings(e) {
+    e.preventDefault();
+    state.settings.gymName = document.getElementById('set-gym-name').value.trim() || 'Gym Fernando';
+    state.settings.defaultMonthlyFee = Math.max(0, Number(document.getElementById('set-default-fee').value) || 0);
+    state.settings.alertDays = Math.max(1, Math.min(30, parseInt(document.getElementById('set-alert-days').value, 10) || 7));
+    state.settings.currencySymbol = document.getElementById('set-currency').value.trim() || '$';
+
+    closeModal('modal-settings');
+    await persistState();
+    renderAll();
+    showToast('Ajustes del gimnasio guardados.');
+  }
+
+  // --------------------------------------------------------------------------
+  // Event Binding
+  // --------------------------------------------------------------------------
+  function bindEvents() {
+    // Sidebar view navigation
+    document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+
+    // Mobile menu
+    document.getElementById('btn-mobile-menu').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('sidebar-overlay').classList.toggle('open');
+    });
+    document.getElementById('sidebar-overlay').addEventListener('click', closeMobileSidebar);
+
+    // Topbar & Sidebar actions
+    document.getElementById('btn-new-member').addEventListener('click', () => openMemberModal(null));
+    document.getElementById('btn-empty-add-member').addEventListener('click', () => openMemberModal(null));
+    document.getElementById('btn-quick-backup').addEventListener('click', () => {
+      refreshBackupModalState();
+      openModal('modal-backup');
+    });
+    document.getElementById('btn-open-backup-sidebar').addEventListener('click', () => {
+      closeMobileSidebar();
+      refreshBackupModalState();
+      openModal('modal-backup');
+    });
+    document.getElementById('btn-open-settings').addEventListener('click', () => {
+      closeMobileSidebar();
+      openSettingsModal();
+    });
+
+    // Demo banner buttons
+    document.getElementById('btn-clear-demo').addEventListener('click', async () => {
+      const ok = global.confirm('¿Limpiar los clientes y pagos de ejemplo para empezar con tu gimnasio en blanco?');
+      if (!ok) return;
+      state.members = [];
+      state.payments = [];
+      state.isDemo = false;
+      await persistState();
+      renderAll();
+      showToast('Listo: sistema en blanco para registrar tus clientes.');
+    });
+    document.getElementById('btn-dismiss-demo').addEventListener('click', () => {
+      ui.demoBannerDismissed = true;
+      document.getElementById('demo-banner').style.display = 'none';
+    });
+
+    // Search & Filters (Clientes)
+    document.getElementById('member-search').addEventListener('input', (e) => {
+      ui.memberSearch = e.target.value;
+      renderClientes();
+    });
+    document.getElementById('member-status-filters').addEventListener('click', (e) => {
+      const pill = e.target.closest('.filter-pill[data-filter]');
+      if (!pill) return;
+      ui.memberFilter = pill.dataset.filter;
+      document.querySelectorAll('#member-status-filters .filter-pill').forEach((p) =>
+        p.classList.toggle('active', p === pill)
+      );
+      renderClientes();
+    });
+    document.getElementById('member-view-toggle').addEventListener('click', (e) => {
+      const pill = e.target.closest('.filter-pill[data-mode]');
+      if (!pill) return;
+      ui.memberViewMode = pill.dataset.mode;
+      document.querySelectorAll('#member-view-toggle .filter-pill').forEach((p) =>
+        p.classList.toggle('active', p === pill)
+      );
+      renderClientes();
+    });
+
+    // Delegated member card / table actions
+    const handleMemberAction = (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      if (action === 'pay' || action === 'pay-alert') openPaymentModal(id);
+      else if (action === 'edit') openMemberModal(id);
+      else if (action === 'detail') openDetailModal(id);
+      else if (action === 'delete') handleDeleteMember(id);
+    };
+    document.getElementById('members-grid').addEventListener('click', handleMemberAction);
+    document.getElementById('members-table-body').addEventListener('click', handleMemberAction);
+    document.getElementById('alerts-list').addEventListener('click', handleMemberAction);
+
+    // Avisos filter
+    document.getElementById('alerts-filter-group').addEventListener('click', (e) => {
+      const pill = e.target.closest('.filter-pill[data-alert-filter]');
+      if (!pill) return;
+      ui.alertFilter = pill.dataset.alertFilter;
+      document.querySelectorAll('#alerts-filter-group .filter-pill').forEach((p) =>
+        p.classList.toggle('active', p === pill)
+      );
+      renderAvisos();
+    });
+
+    // Ingresos controls
+    document.getElementById('income-year-select').addEventListener('change', (e) => {
+      ui.selectedYear = parseInt(e.target.value, 10);
+      ui.selectedMonth = null;
+      renderIngresos();
+    });
+    document.getElementById('btn-year-prev').addEventListener('click', () => {
+      ui.selectedYear -= 1;
+      ui.selectedMonth = null;
+      renderIngresos();
+    });
+    document.getElementById('btn-year-next').addEventListener('click', () => {
+      ui.selectedYear += 1;
+      ui.selectedMonth = null;
+      renderIngresos();
+    });
+    document.getElementById('btn-export-excel-inline').addEventListener('click', downloadExcelWorkbook);
+    document.getElementById('btn-clear-month-filter').addEventListener('click', () => {
+      ui.selectedMonth = null;
+      renderIngresos();
+    });
+    document.getElementById('monthly-breakdown-body').addEventListener('click', (e) => {
+      const row = e.target.closest('tr[data-month-row]');
+      if (!row) return;
+      const idx = parseInt(row.dataset.monthRow, 10);
+      ui.selectedMonth = ui.selectedMonth === idx ? null : idx;
+      renderIngresos();
+    });
+    document.getElementById('payments-history-body').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-delete-payment]');
+      if (!btn) return;
+      const payId = btn.dataset.deletePayment;
+      const ok = global.confirm('¿Eliminar este registro de pago del historial de ingresos?');
+      if (!ok) return;
+      state.payments = state.payments.filter((p) => p.id !== payId);
+      await persistState();
+      renderIngresos();
+      showToast('Registro de pago eliminado.');
+    });
+
+    // Member form & photo controls
+    document.getElementById('form-member').addEventListener('submit', handleSaveMember);
+    document.getElementById('member-record-initial-payment').addEventListener('change', (e) => {
+      document.getElementById('initial-method-wrap').style.display = e.target.checked ? 'flex' : 'none';
+    });
+    document.getElementById('member-photo-file').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const compressed = compressImageToSquareDataUrl(img, 280);
+          updatePhotoPreview(compressed);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('btn-remove-photo').addEventListener('click', () => {
+      document.getElementById('member-photo-file').value = '';
+      updatePhotoPreview('');
+    });
+    document.getElementById('btn-start-camera').addEventListener('click', startCamera);
+    document.getElementById('btn-cancel-camera').addEventListener('click', stopCamera);
+    document.getElementById('btn-capture-photo').addEventListener('click', () => {
+      const video = document.getElementById('camera-video');
+      if (!video || !video.videoWidth) return;
+      const dataUrl = compressImageToSquareDataUrl(video, 280);
+      updatePhotoPreview(dataUrl);
+      stopCamera();
+      showToast('Fotografía capturada.');
+    });
+
+    // Payment modal events
+    document.getElementById('form-payment').addEventListener('submit', handleConfirmPayment);
+    document.getElementById('pay-months').addEventListener('change', () => {
+      const memberId = document.getElementById('pay-member-id').value;
+      const member = state.members.find((m) => m.id === memberId);
+      const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+      if (member) {
+        document.getElementById('pay-amount').value = (Number(member.monthlyFee) || 0) * months;
+      }
+      updatePaymentPreview();
+    });
+    document.getElementById('pay-date').addEventListener('change', updatePaymentPreview);
+
+    // Backup & Restore modal events
+    document.getElementById('btn-download-xlsx').addEventListener('click', downloadExcelWorkbook);
+    document.getElementById('btn-download-json').addEventListener('click', downloadFullJsonBackup);
+    document.getElementById('btn-link-excel').addEventListener('click', handleLinkExcelFile);
+    document.getElementById('btn-unlink-files').addEventListener('click', () => {
+      GymApp.DB.unlinkFiles();
+      updateSyncPill('Guardado local activo', 'Base de datos en tu PC', false);
+      refreshBackupModalState();
+      showToast('Archivo Excel desvinculado.');
+    });
+    document.getElementById('input-restore-json').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      handleRestoreJson(file);
+    });
+
+    // Settings modal events
+    document.getElementById('form-settings').addEventListener('submit', handleSaveSettings);
+    document.getElementById('btn-load-demo').addEventListener('click', async () => {
+      const ok = global.confirm('¿Cargar los datos de demostración? Esto reemplazará los datos actuales.');
+      if (!ok) return;
+      state = GymApp.createDemoState();
+      ui.demoBannerDismissed = false;
+      closeModal('modal-settings');
+      await persistState();
+      renderAll();
+      showToast('Datos de ejemplo restaurados.');
+    });
+    document.getElementById('btn-wipe-all').addEventListener('click', async () => {
+      const ok = global.confirm('¿Seguro que deseas borrar TODOS los clientes y pagos locales?\nTe recomendamos descargar un respaldo primero.');
+      if (!ok) return;
+      state.members = [];
+      state.payments = [];
+      state.isDemo = false;
+      closeModal('modal-settings');
+      await persistState();
+      renderAll();
+      showToast('Todos los datos locales fueron borrados.');
+    });
+
+    // Close modals via close buttons, backdrop click, or Escape key
+    document.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('[data-close-modal]');
+      if (closeBtn) {
+        closeModal(closeBtn.dataset.closeModal);
+        return;
+      }
+      if (e.target.classList.contains('modal-backdrop')) {
+        closeModal(e.target.id);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.open').forEach((m) => closeModal(m.id));
+      }
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Bootstrap
+  // --------------------------------------------------------------------------
+  async function init() {
+    const saved = await GymApp.DB.loadState();
+    if (saved && Array.isArray(saved.members)) {
+      state = saved;
+    } else {
+      state = GymApp.createDemoState();
+      await GymApp.DB.saveState(state);
+    }
+
+    ui.chart = new GymApp.MonthlyIncomeChart(
+      document.getElementById('income-chart-canvas'),
+      document.getElementById('chart-tooltip'),
+      {
+        formatCurrency,
+        onSelectMonth: (monthIdx) => {
+          ui.selectedMonth = monthIdx;
+          renderIngresos();
+        }
+      }
+    );
+
+    bindEvents();
+    renderAll();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})(window);

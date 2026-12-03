@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gym Fernando — Control Local de Clientes, Pagos e Ingresos</title>
+  <meta name="description" content="Sistema local para administración de gimnasio: registro de clientes con fotografía y edad, días restantes de mensualidad, avisos de vencimiento a 7 días, respaldo en Excel/Google Drive y gráficas de ingresos mensuales." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%23D64928'/%3E%3Cpath d='M9 14v8m3-10v12m12-12v12m3-10v8M12 18h12' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles/index.css" />
+</head>
+<body>
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />
+          </svg>
+        </div>
+        <div class="brand-info">
+          <div class="brand-name" id="sidebar-gym-name">Gym Fernando</div>
+          <div class="brand-sub">Registro local de gimnasio</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Gestión</div>
+      <nav class="nav-list">
+        <button type="button" class="nav-item active" id="nav-clientes" data-view="clientes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Clientes</span>
+        </button>
+
+        <button type="button" class="nav-item" id="nav-avisos" data-view="avisos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+          <span>Avisos</span>
+          <span class="nav-badge zero" id="avisos-badge">0</span>
+        </button>
+
+        <button type="button" class="nav-item" id="nav-ingresos" data-view="ingresos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10" />
+            <line x1="12" y1="20" x2="12" y2="4" />
+            <line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+          <span>Ingresos Mensuales</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-pill" id="sync-status-pill">
+          <span class="sync-dot" id="sync-dot"></span>
+          <div class="sync-text">
+            <strong id="sync-title">Guardado local activo</strong>
+            <span id="sync-subtitle">Base de datos en tu PC</span>
+          </div>
+        </div>
+
+        <button type="button" class="nav-item" id="btn-open-backup-sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Excel y Respaldo</span>
+        </button>
+
+        <button type="button" class="nav-item" id="btn-open-settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span>Ajustes</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Abrir menú">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div class="page-title-group">
+            <h1 id="page-title">Clientes</h1>
+            <p class="page-subtitle" id="page-subtitle">Control de miembros, mensualidades y días restantes</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary" id="btn-quick-backup" title="Descargar Excel y respaldo completo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span class="btn-label-hide-sm">Descargar respaldo</span>
+          </button>
+          <button type="button" class="btn btn-primary" id="btn-new-member">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Nuevo cliente</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <!-- Demo Data Notice -->
+        <div class="demo-banner" id="demo-banner" style="display: none;">
+          <div class="demo-banner-text">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+            <span><strong>Datos de ejemplo cargados:</strong> puedes probar pagos, avisos y gráficas ahora mismo.</span>
+          </div>
+          <div class="demo-banner-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-demo">Empezar en blanco</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-dismiss-demo">Ocultar</button>
+          </div>
+        </div>
+
+        <!-- ======================== VIEW 1: CLIENTES ======================== -->
+        <section class="view-panel active" id="view-clientes" aria-labelledby="page-title">
+          <div class="metrics-strip">
+            <div class="metric-card">
+              <span class="metric-label">Total de clientes</span>
+              <span class="metric-value" id="kpi-total-members">0</span>
+              <span class="metric-foot">Registrados en el gimnasio</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Al corriente</span>
+              <span class="metric-value ok" id="kpi-active-members">0</span>
+              <span class="metric-foot">Más de 7 días vigentes</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Por vencer (≤ 7 días)</span>
+              <span class="metric-value warn" id="kpi-expiring-members">0</span>
+              <span class="metric-foot">Listados en pestaña Avisos</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Mensualidad vencida</span>
+              <span class="metric-value danger" id="kpi-expired-members">0</span>
+              <span class="metric-foot">Pendientes de renovación</span>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input type="search" id="member-search" placeholder="Buscar cliente por nombre o teléfono..." autocomplete="off" />
+            </div>
+
+            <div class="toolbar-right">
+              <div class="filter-group" id="member-status-filters" role="group" aria-label="Filtrar clientes por estado">
+                <button type="button" class="filter-pill active" data-filter="all">Todos</button>
+                <button type="button" class="filter-pill" data-filter="active">Activos</button>
+                <button type="button" class="filter-pill" data-filter="expiring">Por vencer</button>
+                <button type="button" class="filter-pill" data-filter="expired">Vencidos</button>
+              </div>
+
+              <div class="filter-group" id="member-view-toggle" role="group" aria-label="Modo de visualización">
+                <button type="button" class="filter-pill active" data-mode="grid">Tarjetas</button>
+                <button type="button" class="filter-pill" data-mode="table">Tabla</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="members-grid" class="members-grid"></div>
+
+          <div id="members-table-wrap" class="panel" style="display: none;">
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Cliente</th>
+                    <th>Edad</th>
+                    <th>Estado</th>
+                    <th>Días restantes</th>
+                    <th>Vencimiento</th>
+                    <th class="num">Mensualidad</th>
+                    <th class="num">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="members-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="members-empty" class="empty-state" style="display: none;">
+            <div class="empty-icon">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <line x1="19" y1="8" x2="19" y2="14" />
+                <line x1="22" y1="11" x2="16" y2="11" />
+              </svg>
+            </div>
+            <h3>No se encontraron clientes</h3>
+            <p>Registra a tu primer cliente con su nombre completo, edad y fotografía, o ajusta el filtro de búsqueda.</p>
+            <button type="button" class="btn btn-primary" id="btn-empty-add-member">Registrar cliente</button>
+          </div>
+        </section>
+
+        <!-- ======================== VIEW 2: AVISOS ======================== -->
+        <section class="view-panel" id="view-avisos" aria-labelledby="page-title">
+          <div class="alerts-header-card">
+            <div>
+              <h2 class="panel-title">Clientes próximos a vencer (7 días o menos)</h2>
+              <p class="panel-subtitle">Cuando un cliente realice su pago, haz clic en <strong>Registrar pago</strong> para renovar su mensualidad y quitarlo automáticamente de este listado.</p>
+            </div>
+            <div class="alerts-summary-nums">
+              <div class="alert-stat">
+                <span class="alert-stat-val" style="color: var(--status-warn);" id="alerts-soon-count">0</span>
+                <span class="alert-stat-lbl">Próximos 7 días</span>
+              </div>
+              <div class="alert-stat">
+                <span class="alert-stat-val" style="color: var(--status-danger);" id="alerts-overdue-count">0</span>
+                <span class="alert-stat-lbl">Ya vencidos</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="filter-group" id="alerts-filter-group" role="group" aria-label="Filtrar avisos">
+              <button type="button" class="filter-pill active" data-alert-filter="all">Todos los avisos</button>
+              <button type="button" class="filter-pill" data-alert-filter="soon">Vencen en 0–7 días</button>
+              <button type="button" class="filter-pill" data-alert-filter="overdue">Ya vencidos</button>
+            </div>
+          </div>
+
+          <div class="alerts-list" id="alerts-list"></div>
+
+          <div class="empty-state" id="alerts-empty" style="display: none;">
+            <div class="empty-icon" style="background: var(--status-ok-bg); color: var(--status-ok);">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+            <h3>Todos los clientes están al corriente</h3>
+            <p>No hay mensualidades por vencer dentro de los próximos 7 días ni pagos pendientes.</p>
+          </div>
+        </section>
+
+        <!-- ======================== VIEW 3: INGRESOS MENSUALES ======================== -->
+        <section class="view-panel" id="view-ingresos" aria-labelledby="page-title">
+          <div class="revenue-top-bar">
+            <div class="year-switcher">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-year-prev" aria-label="Año anterior">◀</button>
+              <select id="income-year-select" aria-label="Seleccionar año"></select>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-year-next" aria-label="Año siguiente">▶</button>
+            </div>
+
+            <div class="toolbar-right">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-export-excel-inline">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="8" y1="13" x2="16" y2="13" />
+                  <line x1="8" y1="17" x2="16" y2="17" />
+                </svg>
+                <span>Exportar a Excel (.xlsx)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="metrics-strip">
+            <div class="metric-card">
+              <span class="metric-label" id="kpi-current-month-label">Ingresos de este mes</span>
+              <span class="metric-value ok" id="kpi-month-income">$0</span>
+              <span class="metric-foot" id="kpi-month-count">0 pagos registrados</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label" id="kpi-year-label">Total del año</span>
+              <span class="metric-value" id="kpi-year-income">$0</span>
+              <span class="metric-foot" id="kpi-year-count">0 pagos en el año</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Promedio mensual activo</span>
+              <span class="metric-value" id="kpi-avg-month">$0</span>
+              <span class="metric-foot">Meses con ingresos registrados</span>
+            </div>
+            <div class="metric-card">
+              <span class="metric-label">Mejor mes del año</span>
+              <span class="metric-value" id="kpi-best-month">—</span>
+              <span class="metric-foot" id="kpi-best-month-val">Sin datos aún</span>
+            </div>
+          </div>
+
+          <!-- Monthly Bar Chart -->
+          <div class="panel chart-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Gráfica de ingresos por mes</h2>
+                <p class="panel-subtitle">Pasa el cursor sobre una barra para ver el detalle o haz clic en un mes para filtrar los pagos.</p>
+              </div>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-swatch" style="background: var(--accent);"></span>Ingresos del mes</span>
+                <span class="legend-item"><span class="legend-line"></span>Promedio mensual</span>
+              </div>
+            </div>
+            <div class="chart-body">
+              <div class="chart-canvas-wrap">
+                <canvas id="income-chart-canvas" aria-label="Gráfica de ingresos mensuales"></canvas>
+                <div class="chart-tooltip" id="chart-tooltip" role="tooltip"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Monthly Table + Payment History -->
+          <div class="revenue-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title">Cantidades por mes</h2>
+                  <p class="panel-subtitle">Resumen mensual del año seleccionado</p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Mes</th>
+                      <th class="num">Pagos</th>
+                      <th class="num">Total</th>
+                      <th class="num">vs. anterior</th>
+                    </tr>
+                  </thead>
+                  <tbody id="monthly-breakdown-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2 class="panel-title" id="payments-history-title">Historial de pagos</h2>
+                  <p class="panel-subtitle" id="payments-history-subtitle">Todos los cobros del año</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-month-filter" style="display: none;">Ver todo el año</button>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Cliente</th>
+                      <th>Método</th>
+                      <th class="num">Monto</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="payments-history-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: NUEVO / EDITAR CLIENTE ======================== -->
+  <div class="modal-backdrop" id="modal-member" role="dialog" aria-modal="true" aria-labelledby="modal-member-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-member-title">Registrar nuevo cliente</h2>
+          <p id="modal-member-desc">Captura los datos del miembro y su fotografía para el control de acceso y pagos.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-member" aria-label="Cerrar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form id="form-member">
+        <div class="modal-body">
+          <input type="hidden" id="member-id" />
+
+          <!-- Photo Upload + Webcam Capture -->
+          <div class="form-field full" style="margin-bottom: 16px;">
+            <label>Fotografía del cliente</label>
+            <div class="photo-uploader">
+              <div class="photo-preview-box" id="member-photo-preview">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </div>
+              <div class="photo-controls">
+                <div class="photo-btn-row">
+                  <label class="btn btn-secondary btn-sm" for="member-photo-file" style="margin:0;">
+                    Subir fotografía
+                  </label>
+                  <input type="file" id="member-photo-file" accept="image/*" style="display:none;" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-start-camera">Tomar con cámara</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-photo" style="display:none;">Quitar</button>
+                </div>
+                <span class="field-hint">Se optimiza automáticamente para guardarse localmente y en tus respaldos.</span>
+              </div>
+            </div>
+
+            <div class="camera-box" id="camera-box">
+              <video id="camera-video" autoplay playsinline muted></video>
+              <div class="camera-bar">
+                <button type="button" class="btn btn-ghost btn-sm" style="color:#fff;" id="btn-cancel-camera">Cancelar</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-capture-photo">Capturar foto</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-field full">
+              <label for="member-fullname">Nombre completo <span class="req">*</span></label>
+              <input type="text" id="member-fullname" required placeholder="Ej. Carlos Mendoza Ríos" autocomplete="off" />
+            </div>
+
+            <div class="form-field">
+              <label for="member-age">Edad <span class="req">*</span></label>
+              <input type="number" id="member-age" required min="8" max="110" placeholder="Ej. 28" />
+            </div>
+
+            <div class="form-field">
+              <label for="member-phone">Teléfono (opcional)</label>
+              <input type="tel" id="member-phone" placeholder="Ej. 55 1234 5678" />
+            </div>
+
+            <div class="form-field">
+              <label for="member-fee">Monto de mensualidad</label>
+              <input type="number" id="member-fee" min="0" step="10" required />
+            </div>
+
+            <div class="form-field">
+              <label for="member-expiration">Fecha de vencimiento <span class="req">*</span></label>
+              <input type="date" id="member-expiration" required />
+              <span class="field-hint" id="member-exp-hint">Por defecto 1 mes a partir de hoy.</span>
+            </div>
+
+            <div class="form-field full" id="initial-payment-wrap">
+              <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:500;">
+                <input type="checkbox" id="member-record-initial-payment" checked style="width:17px;height:17px;" />
+                <span>Registrar también el pago de esta primera mensualidad en <strong>Ingresos Mensuales</strong></span>
+              </label>
+            </div>
+
+            <div class="form-field" id="initial-method-wrap">
+              <label for="member-initial-method">Método del pago inicial</label>
+              <select id="member-initial-method">
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia</option>
+                <option value="Tarjeta">Tarjeta</option>
+              </select>
+            </div>
+
+            <div class="form-field full">
+              <label for="member-notes">Notas (opcional)</label>
+              <textarea id="member-notes" rows="2" placeholder="Horario preferido, plan, observaciones..."></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-member">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-member">Guardar cliente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: REGISTRAR PAGO / RENOVAR ======================== -->
+  <div class="modal-backdrop" id="modal-payment" role="dialog" aria-modal="true" aria-labelledby="modal-payment-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-payment-title">Registrar pago de mensualidad</h2>
+          <p>Renueva los días vigentes y registra el ingreso automáticamente.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-payment" aria-label="Cerrar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form id="form-payment">
+        <div class="modal-body">
+          <input type="hidden" id="pay-member-id" />
+
+          <div class="renewal-summary" id="pay-member-summary"></div>
+
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="pay-months">Periodo a pagar</label>
+              <select id="pay-months">
+                <option value="1">1 mes (mensualidad)</option>
+                <option value="2">2 meses</option>
+                <option value="3">3 meses (trimestre)</option>
+                <option value="6">6 meses (semestre)</option>
+                <option value="12">12 meses (anualidad)</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="pay-amount">Monto recibido</label>
+              <input type="number" id="pay-amount" min="0" step="1" required />
+            </div>
+
+            <div class="form-field">
+              <label for="pay-date">Fecha del pago</label>
+              <input type="date" id="pay-date" required />
+            </div>
+
+            <div class="form-field">
+              <label for="pay-method">Método de pago</label>
+              <select id="pay-method">
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia</option>
+                <option value="Tarjeta">Tarjeta</option>
+              </select>
+            </div>
+
+            <div class="form-field full">
+              <label for="pay-notes">Nota del pago (opcional)</label>
+              <input type="text" id="pay-notes" placeholder="Ej. Folio transferencia, descuento, etc." />
+            </div>
+          </div>
+
+          <div class="renewal-preview-box" id="pay-renewal-preview">
+            <span>Nuevo vencimiento estimado:</span>
+            <strong id="pay-new-exp-text">—</strong>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-payment">Cancelar</button>
+          <button type="submit" class="btn btn-success" id="btn-confirm-payment">Confirmar pago</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: DETALLE DEL CLIENTE ======================== -->
+  <div class="modal-backdrop" id="modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-detail-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-detail-title">Ficha del cliente</h2>
+          <p>Información personal e historial completo de pagos</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-detail" aria-label="Cerrar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modal-detail-body"></div>
+      <div class="modal-footer" id="modal-detail-footer"></div>
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: RESPALDO, EXCEL Y GOOGLE DRIVE ======================== -->
+  <div class="modal-backdrop" id="modal-backup" role="dialog" aria-modal="true" aria-labelledby="modal-backup-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-backup-title">Respaldo, Excel y Google Drive</h2>
+          <p>Descarga toda tu información en cualquier momento o vincula un archivo local sincronizado con Google Drive.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-backup" aria-label="Cerrar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="backup-options">
+          <div class="backup-card">
+            <div class="backup-card-info">
+              <h3>Descargar Excel (.xlsx)</h3>
+              <p>Genera un libro de Excel real con 3 hojas: <strong>Clientes</strong>, <strong>Pagos</strong> e <strong>Ingresos Mensuales</strong>. Ábrelo en Excel o súbelo a Google Sheets / Drive.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-download-xlsx">Descargar Excel</button>
+          </div>
+
+          <div class="backup-card">
+            <div class="backup-card-info">
+              <h3>Descargar respaldo completo (.json con fotos)</h3>
+              <p>Guarda el 100% de tu base de datos incluyendo todas las fotografías, clientes, historial de pagos y ajustes para restaurarlo cuando quieras.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-download-json">Descargar respaldo</button>
+          </div>
+
+          <div class="backup-card">
+            <div class="backup-card-info">
+              <h3>Guardado automático en archivo local / Google Drive</h3>
+              <p id="linked-file-desc">Vincula un archivo <strong>.xlsx</strong> (o <strong>.json</strong>) dentro de tu carpeta de <strong>Google Drive en tu PC</strong> para que se actualice automáticamente tras cada cambio.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-link-excel">Vincular Excel</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-unlink-files" style="display:none;">Desvincular</button>
+            </div>
+          </div>
+
+          <div class="backup-card">
+            <div class="backup-card-info">
+              <h3>Restaurar respaldo previo (.json)</h3>
+              <p>Recupera todos tus clientes, fotografías y pagos desde un archivo de respaldo descargado anteriormente.</p>
+            </div>
+            <label class="btn btn-secondary btn-sm" for="input-restore-json" style="margin:0;">Cargar respaldo</label>
+            <input type="file" id="input-restore-json" accept="application/json,.json" style="display:none;" />
+          </div>
+        </div>
+
+        <div class="drive-guide">
+          <h4>¿Cómo respaldar automáticamente en Google Drive?</h4>
+          <ol>
+            <li><strong>Opción automática (recomendada):</strong> Instala <em>Google Drive para escritorio</em> en tu PC, haz clic en <strong>Vincular Excel</strong> arriba y guarda el archivo dentro de tu carpeta de Google Drive. Cada cliente o pago nuevo actualizará el Excel en tu Drive al instante.</li>
+            <li><strong>Opción manual:</strong> Haz clic en <strong>Descargar Excel</strong> o <strong>Descargar respaldo</strong> y arrastra el archivo a <a href="https://drive.google.com" target="_blank" rel="noopener noreferrer" style="color:inherit;font-weight:600;">drive.google.com</a>.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-backup">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== MODAL: AJUSTES ======================== -->
+  <div class="modal-backdrop" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-settings-title">Ajustes del gimnasio</h2>
+          <p>Personaliza el nombre, tarifa predeterminada y días de anticipación para avisos.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-settings" aria-label="Cerrar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form id="form-settings">
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-field full">
+              <label for="set-gym-name">Nombre del gimnasio</label>
+              <input type="text" id="set-gym-name" required />
+            </div>
+            <div class="form-field">
+              <label for="set-default-fee">Mensualidad predeterminada</label>
+              <input type="number" id="set-default-fee" min="0" step="10" required />
+            </div>
+            <div class="form-field">
+              <label for="set-alert-days">Avisar días antes del vencimiento</label>
+              <input type="number" id="set-alert-days" min="1" max="30" required />
+            </div>
+            <div class="form-field">
+              <label for="set-currency">Símbolo de moneda</label>
+              <input type="text" id="set-currency" maxlength="4" required />
+            </div>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--border-subtle);margin:20px 0 16px;" />
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:0.86rem;">Reiniciar datos locales</strong>
+              <p class="field-hint">Borra todos los clientes y pagos o recarga datos de ejemplo.</p>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-load-demo">Cargar ejemplos</button>
+              <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-wipe-all">Borrar todo</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-settings">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+  <!-- Scripts (classic script tags so file:// double-click works 100% offline with zero CORS issues) -->
+  <script defer src="js/demo-photos.js"></script>
+  <script defer src="js/demo-data.js"></script>
+  <script defer src="js/xlsx.js"></script>
+  <script defer src="js/db.js"></script>
+  <script defer src="js/chart.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
