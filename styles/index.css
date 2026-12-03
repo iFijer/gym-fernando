@@ -1348,7 +1348,9 @@ img {
   top: calc(100% + 8px);
   right: 0;
   min-width: 245px;
-  background: var(--bg-surface);
+  max-height: 340px;
+  overflow-y: auto;
+  background: #FFFFFF;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
@@ -1361,7 +1363,6 @@ img {
 
 .plan-filter-wrap.open .plan-dropdown-menu {
   display: flex;
-  animation: popModal 140ms var(--ease-out);
 }
 
 .plan-dropdown-item {
