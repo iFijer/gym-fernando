@@ -518,14 +518,19 @@
             </div>
 
             <div class="form-field">
-              <label for="member-fee">Monto de mensualidad</label>
-              <input type="number" id="member-fee" min="0" step="10" required />
+              <label for="member-plan">Plan de membresía</label>
+              <select id="member-plan"></select>
             </div>
 
-            <div class="form-field full">
+            <div class="form-field">
+              <label for="member-fee">Monto del plan</label>
+              <input type="number" id="member-fee" min="0" step="1" required />
+            </div>
+
+            <div class="form-field">
               <label for="member-expiration">Fecha de vencimiento <span class="req">*</span></label>
               <input type="date" id="member-expiration" required />
-              <span class="field-hint" id="member-exp-hint">Por defecto 1 mes a partir de hoy.</span>
+              <span class="field-hint" id="member-exp-hint">Se calcula automáticamente según el plan elegido.</span>
             </div>
 
             <div class="form-field full" id="initial-payment-wrap">
@@ -595,19 +600,13 @@
           </div>
 
           <div class="form-grid">
-            <div class="form-field" id="pay-months-field">
-              <label for="pay-months">Periodo a renovar</label>
-              <select id="pay-months">
-                <option value="1">1 mes (mensualidad)</option>
-                <option value="2">2 meses</option>
-                <option value="3">3 meses (trimestre)</option>
-                <option value="6">6 meses (semestre)</option>
-                <option value="12">12 meses (anualidad)</option>
-              </select>
+            <div class="form-field" id="pay-plan-field">
+              <label for="pay-plan">Plan a cobrar</label>
+              <select id="pay-plan"></select>
             </div>
 
             <div class="form-field" id="pay-total-charge-field">
-              <label for="pay-total-charge">Costo total del periodo</label>
+              <label for="pay-total-charge">Costo total del plan</label>
               <input type="number" id="pay-total-charge" min="0" step="1" />
             </div>
 
@@ -784,6 +783,13 @@
               <label for="set-currency">Símbolo de moneda</label>
               <input type="text" id="set-currency" maxlength="4" required />
             </div>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--border-subtle);margin:18px 0 14px;" />
+          <div>
+            <strong style="font-size:0.86rem;">Precios de planes flexibles</strong>
+            <p class="field-hint">Personaliza el costo de cada plan (Visita, Semana, Quincena, Mensualidad, etc.).</p>
+            <div class="plans-price-grid" id="settings-plans-grid"></div>
           </div>
 
           <hr style="border:none;border-top:1px solid var(--border-subtle);margin:20px 0 16px;" />

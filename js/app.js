@@ -67,6 +67,47 @@
     return formatDateISO(new Date(targetYear, normalizedMonth, day, 12, 0, 0, 0));
   }
 
+  function addDaysISO(baseISO, daysToAdd) {
+    const base = parseISODate(baseISO) || new Date();
+    base.setDate(base.getDate() + Number(daysToAdd || 1));
+    return formatDateISO(base);
+  }
+
+  const DEFAULT_PLANS = [
+    { id: 'visita', name: 'Visita diaria', unit: 'days', duration: 1, price: 80 },
+    { id: 'semana', name: 'Semana', unit: 'days', duration: 7, price: 220 },
+    { id: 'quincena', name: 'Quincena', unit: 'days', duration: 15, price: 380 },
+    { id: 'mensualidad', name: 'Mensualidad', unit: 'months', duration: 1, price: 650 },
+    { id: 'estudiante', name: 'Estudiante', unit: 'months', duration: 1, price: 550 },
+    { id: 'trimestre', name: 'Trimestre', unit: 'months', duration: 3, price: 1750 },
+    { id: 'semestre', name: 'Semestre', unit: 'months', duration: 6, price: 3300 },
+    { id: 'anualidad', name: 'Anualidad', unit: 'months', duration: 12, price: 6000 }
+  ];
+
+  function getPlans() {
+    if (state && state.settings && Array.isArray(state.settings.plans) && state.settings.plans.length > 0) {
+      return state.settings.plans;
+    }
+    const baseMonthly = (state && state.settings && Number(state.settings.defaultMonthlyFee)) || 650;
+    return DEFAULT_PLANS.map((p) =>
+      p.id === 'mensualidad' ? { ...p, price: baseMonthly } : { ...p }
+    );
+  }
+
+  function formatPlanDuration(plan) {
+    if (!plan) return '1 mes';
+    if (plan.unit === 'days') {
+      return plan.duration === 1 ? '1 día' : `${plan.duration} días`;
+    }
+    return plan.duration === 1 ? '1 mes' : `${plan.duration} meses`;
+  }
+
+  function applyPlanDurationISO(baseISO, plan) {
+    if (!plan) return addMonthsISO(baseISO, 1);
+    if (plan.unit === 'days') return addDaysISO(baseISO, plan.duration);
+    return addMonthsISO(baseISO, plan.duration);
+  }
+
   function formatDateHuman(iso) {
     const d = parseISODate(iso);
     if (!d) return '—';
@@ -898,6 +939,15 @@
     if (box) box.classList.remove('open');
   }
 
+  function populateMemberPlanSelect(selectedPlanId) {
+    const select = document.getElementById('member-plan');
+    if (!select) return;
+    const plans = getPlans();
+    select.innerHTML = plans
+      .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === selectedPlanId ? 'selected' : ''}>${escapeHtml(p.name)} · ${formatPlanDuration(p)} (${formatCurrency(p.price)})</option>`)
+      .join('');
+  }
+
   function openMemberModal(memberId) {
     const isEdit = Boolean(memberId);
     const member = isEdit ? state.members.find((m) => m.id === memberId) : null;
@@ -908,16 +958,23 @@
       : 'Captura los datos del miembro y su fotografía para el control de acceso y pagos.';
     document.getElementById('btn-save-member').textContent = isEdit ? 'Guardar cambios' : 'Registrar cliente';
 
+    const plans = getPlans();
+    const defaultPlanId = (member && member.planId && plans.some((p) => p.id === member.planId))
+      ? member.planId
+      : 'mensualidad';
+    const selectedPlan = plans.find((p) => p.id === defaultPlanId) || plans[0];
+    populateMemberPlanSelect(defaultPlanId);
+
     document.getElementById('member-id').value = member ? member.id : '';
     document.getElementById('member-fullname').value = member ? member.fullName : '';
     document.getElementById('member-birthday').value = member ? (member.birthDate || '') : '';
     document.getElementById('member-age').value = member ? member.age : '';
     document.getElementById('member-phone').value = member ? (member.phone || '') : '';
-    const defaultFee = member ? member.monthlyFee : (state.settings.defaultMonthlyFee || 650);
+    const defaultFee = member ? member.monthlyFee : selectedPlan.price;
     document.getElementById('member-fee').value = defaultFee;
     document.getElementById('member-expiration').value = member
       ? member.expirationDate
-      : addMonthsISO(todayISO(), 1);
+      : applyPlanDurationISO(todayISO(), selectedPlan);
     document.getElementById('member-notes').value = member ? (member.notes || '') : '';
     document.getElementById('member-photo-file').value = '';
 
@@ -949,6 +1006,8 @@
     const birthDate = document.getElementById('member-birthday').value || '';
     const age = parseInt(document.getElementById('member-age').value, 10);
     const phone = document.getElementById('member-phone').value.trim();
+    const planId = document.getElementById('member-plan').value || 'mensualidad';
+    const planObj = getPlans().find((p) => p.id === planId) || { id: 'mensualidad', name: 'Mensualidad', unit: 'months', duration: 1 };
     const monthlyFee = Math.max(0, Number(document.getElementById('member-fee').value) || 0);
     const expirationDate = document.getElementById('member-expiration').value;
     const notes = document.getElementById('member-notes').value.trim();
@@ -965,6 +1024,8 @@
         existing.birthDate = birthDate;
         existing.age = age;
         existing.phone = phone;
+        existing.planId = planObj.id;
+        existing.planName = planObj.name;
         existing.monthlyFee = monthlyFee;
         existing.expirationDate = expirationDate;
         existing.pendingBalance = Math.max(0, Number(document.getElementById('member-pending-balance').value) || 0);
@@ -985,6 +1046,8 @@
         birthDate,
         age,
         phone,
+        planId: planObj.id,
+        planName: planObj.name,
         photo: ui.draftPhoto,
         joinDate: todayISO(),
         expirationDate,
@@ -996,6 +1059,7 @@
 
       if (recordInitial && initialPaid > 0) {
         const method = document.getElementById('member-initial-method').value || 'Efectivo';
+        const planLabel = `${planObj.name} (${formatPlanDuration(planObj)})`;
         state.payments.push({
           id: generateId('PAG'),
           memberId: newMember.id,
@@ -1004,9 +1068,9 @@
           amount: initialPaid,
           totalCharge: monthlyFee,
           balanceAfter: initialPending,
-          months: 1,
+          months: planObj.unit === 'months' ? planObj.duration : 0,
           method,
-          concept: initialPending > 0 ? 'Abono inscripción / 1ª Mensualidad' : 'Inscripción / 1ª Mensualidad',
+          concept: initialPending > 0 ? `Abono · ${planLabel}` : `Inscripción · ${planLabel}`,
           newExpirationDate: expirationDate,
           notes: initialPending > 0 ? `Queda saldo pendiente de ${formatCurrency(initialPending)}` : ''
         });
@@ -1014,7 +1078,7 @@
       showToast(
         initialPending > 0
           ? `Cliente registrado: ${fullName} · Saldo pendiente: ${formatCurrency(initialPending)}`
-          : `Cliente registrado: ${fullName}`
+          : `Cliente registrado: ${fullName} (${planObj.name})`
       );
     }
 
@@ -1037,13 +1101,56 @@
   }
 
   // --------------------------------------------------------------------------
-  // Payment / Abono / Liquidar Saldo Modal
+  // Payment / Flexible Plans / Abono / Liquidar Saldo Modal
   // --------------------------------------------------------------------------
-  function computeNextExpiration(member, payDateISO, months) {
+  function getSelectedPayPlan(member) {
+    const val = document.getElementById('pay-plan').value;
+    if (val === '__custom__' && member) {
+      return {
+        id: '__custom__',
+        name: member.planName || 'Tarifa del cliente',
+        unit: 'months',
+        duration: 1,
+        price: Number(member.monthlyFee) || state.settings.defaultMonthlyFee || 650
+      };
+    }
+    const plans = getPlans();
+    return plans.find((p) => p.id === val) || plans.find((p) => p.id === 'mensualidad') || plans[0];
+  }
+
+  function computeNextExpirationForPlan(member, payDateISO, plan) {
     const remaining = daysRemaining(member.expirationDate);
     // If still active/not expired yet, extend from current expirationDate so member keeps remaining days
     const anchor = remaining >= 0 ? member.expirationDate : payDateISO;
-    return addMonthsISO(anchor, months);
+    return applyPlanDurationISO(anchor, plan);
+  }
+
+  function populatePayPlanSelect(member) {
+    const select = document.getElementById('pay-plan');
+    if (!select) return;
+    const plans = getPlans();
+    const memberFee = Number(member.monthlyFee) || 0;
+    const matchingPlan = member.planId
+      ? plans.find((p) => p.id === member.planId)
+      : plans.find((p) => p.unit === 'months' && p.duration === 1 && p.price === memberFee);
+
+    const hasCustomFee = memberFee > 0 && (!matchingPlan || matchingPlan.price !== memberFee);
+    let html = '';
+    if (hasCustomFee) {
+      html += `<option value="__custom__">Tarifa actual del cliente · 1 mes (${formatCurrency(memberFee)})</option>`;
+    }
+    html += plans
+      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} · ${formatPlanDuration(p)} (${formatCurrency(p.price)})</option>`)
+      .join('');
+    select.innerHTML = html;
+
+    if (hasCustomFee) {
+      select.value = '__custom__';
+    } else if (matchingPlan) {
+      select.value = matchingPlan.id;
+    } else {
+      select.value = 'mensualidad';
+    }
   }
 
   function setPaymentMode(mode) {
@@ -1060,7 +1167,7 @@
     });
 
     const isBalance = effectiveMode === 'balance';
-    document.getElementById('pay-months-field').style.display = isBalance ? 'none' : 'flex';
+    document.getElementById('pay-plan-field').style.display = isBalance ? 'none' : 'flex';
     document.getElementById('pay-total-charge-field').style.display = isBalance ? 'none' : 'flex';
     document.getElementById('pay-amount-label').textContent = isBalance ? 'Monto del abono / liquidación' : 'Monto que paga hoy';
     document.getElementById('pay-amount-hint').textContent = isBalance
@@ -1071,10 +1178,9 @@
     if (isBalance) {
       document.getElementById('pay-amount').value = currentBalance;
     } else {
-      const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
-      const total = (Number(member.monthlyFee) || state.settings.defaultMonthlyFee || 650) * months;
-      document.getElementById('pay-total-charge').value = total;
-      document.getElementById('pay-amount').value = total;
+      const plan = getSelectedPayPlan(member);
+      document.getElementById('pay-total-charge').value = plan.price;
+      document.getElementById('pay-amount').value = plan.price;
     }
 
     updatePaymentPreview();
@@ -1102,13 +1208,13 @@
       previewBox.classList.toggle('warn', remainingBal > 0);
       balBox.style.display = 'none';
     } else {
-      const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+      const plan = getSelectedPayPlan(member);
       const payDate = document.getElementById('pay-date').value || todayISO();
       const totalCharge = Math.max(0, Number(document.getElementById('pay-total-charge').value) || 0);
-      const nextExp = computeNextExpiration(member, payDate, months);
+      const nextExp = computeNextExpirationForPlan(member, payDate, plan);
       const nextDays = daysRemaining(nextExp);
 
-      document.getElementById('pay-preview-label').textContent = 'Nuevo vencimiento estimado:';
+      document.getElementById('pay-preview-label').textContent = `Nuevo vencimiento (${formatPlanDuration(plan)}):`;
       document.getElementById('pay-new-exp-text').textContent = `${formatDateHuman(nextExp)} (${nextDays} días restantes)`;
       previewBox.classList.remove('warn');
 
@@ -1134,7 +1240,7 @@
     const currentBalance = Math.max(0, Number(member.pendingBalance) || 0);
 
     document.getElementById('pay-member-id').value = member.id;
-    document.getElementById('pay-months').value = '1';
+    populatePayPlanSelect(member);
     document.getElementById('pay-date').value = todayISO();
     document.getElementById('pay-method').value = 'Efectivo';
     document.getElementById('pay-notes').value = '';
@@ -1203,17 +1309,24 @@
       return;
     }
 
-    // Renewal mode (full or partial payment)
-    const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
+    // Renewal / flexible plan payment (full or partial)
+    const plan = getSelectedPayPlan(member);
     const totalCharge = Math.max(0, Number(document.getElementById('pay-total-charge').value) || 0);
-    const newExp = computeNextExpiration(member, payDate, months);
+    const newExp = computeNextExpirationForPlan(member, payDate, plan);
     const nextBalance = Math.max(0, currentBalance + (totalCharge - amount));
 
     member.expirationDate = newExp;
     member.pendingBalance = nextBalance;
+    if (plan.id !== '__custom__') {
+      member.planId = plan.id;
+      member.planName = plan.name;
+      if (plan.unit === 'months' && plan.duration === 1) {
+        member.monthlyFee = totalCharge;
+      }
+    }
 
     const isPartial = amount < totalCharge;
-    const baseConcept = months === 1 ? 'Mensualidad' : `Renovación ${months} meses`;
+    const planConcept = `${plan.name} (${formatPlanDuration(plan)})`;
     state.payments.push({
       id: generateId('PAG'),
       memberId: member.id,
@@ -1222,9 +1335,10 @@
       amount,
       totalCharge,
       balanceAfter: nextBalance,
-      months,
+      months: plan.unit === 'months' ? plan.duration : 0,
+      planId: plan.id,
       method,
-      concept: isPartial ? `Abono · ${baseConcept}` : baseConcept,
+      concept: isPartial ? `Abono · ${planConcept}` : planConcept,
       newExpirationDate: newExp,
       notes
     });
@@ -1246,8 +1360,8 @@
 
     showToast(
       nextBalance > 0
-        ? `Abono de ${formatCurrency(amount)} registrado · ${member.fullName} renovado (saldo: ${formatCurrency(nextBalance)})`
-        : `Pago de ${formatCurrency(amount)} registrado · ${member.fullName} renovado hasta ${formatDateHuman(newExp)}`
+        ? `Abono de ${formatCurrency(amount)} (${plan.name}) · Saldo: ${formatCurrency(nextBalance)}`
+        : `Pago de ${formatCurrency(amount)} (${plan.name}) · Vigente hasta ${formatDateHuman(newExp)}`
     );
   }
 
@@ -1440,7 +1554,8 @@
           gymLogo: (parsed.settings && parsed.settings.gymLogo) || '',
           defaultMonthlyFee: Number(parsed.settings && parsed.settings.defaultMonthlyFee) || 650,
           alertDays: Number(parsed.settings && parsed.settings.alertDays) || 7,
-          currencySymbol: (parsed.settings && parsed.settings.currencySymbol) || '$'
+          currencySymbol: (parsed.settings && parsed.settings.currencySymbol) || '$',
+          plans: Array.isArray(parsed.settings && parsed.settings.plans) ? parsed.settings.plans : undefined
         },
         members: parsed.members,
         payments: parsed.payments
@@ -1500,6 +1615,21 @@
     const fileInput = document.getElementById('set-gym-logo-file');
     if (fileInput) fileInput.value = '';
     updateSettingsLogoPreview(state.settings.gymLogo || '');
+
+    const plansGrid = document.getElementById('settings-plans-grid');
+    if (plansGrid) {
+      const plans = getPlans();
+      plansGrid.innerHTML = plans.map((p) => `
+        <div class="plan-price-item">
+          <div class="plan-price-meta">
+            <strong>${escapeHtml(p.name)}</strong>
+            <span>${escapeHtml(formatPlanDuration(p))}</span>
+          </div>
+          <input type="number" min="0" step="1" data-plan-price="${escapeHtml(p.id)}" value="${Number(p.price) || 0}" aria-label="Precio ${escapeHtml(p.name)}" />
+        </div>
+      `).join('');
+    }
+
     openModal('modal-settings');
   }
 
@@ -1507,14 +1637,26 @@
     e.preventDefault();
     state.settings.gymName = document.getElementById('set-gym-name').value.trim() || 'Gym Fernando';
     state.settings.gymLogo = ui.draftGymLogo || '';
-    state.settings.defaultMonthlyFee = Math.max(0, Number(document.getElementById('set-default-fee').value) || 0);
+    const defaultFeeInput = Math.max(0, Number(document.getElementById('set-default-fee').value) || 0);
+    state.settings.defaultMonthlyFee = defaultFeeInput;
     state.settings.alertDays = Math.max(1, Math.min(30, parseInt(document.getElementById('set-alert-days').value, 10) || 7));
     state.settings.currencySymbol = document.getElementById('set-currency').value.trim() || '$';
+
+    const updatedPlans = getPlans().map((p) => {
+      const inp = document.querySelector(`[data-plan-price="${CSS.escape(p.id)}"]`);
+      const nextPrice = inp ? Math.max(0, Number(inp.value) || 0) : p.price;
+      return { ...p, price: nextPrice };
+    });
+    const monthlyPlan = updatedPlans.find((p) => p.id === 'mensualidad');
+    if (monthlyPlan && monthlyPlan.price > 0) {
+      state.settings.defaultMonthlyFee = monthlyPlan.price;
+    }
+    state.settings.plans = updatedPlans;
 
     closeModal('modal-settings');
     await persistState();
     renderAll();
-    showToast('Ajustes del gimnasio guardados.');
+    showToast('Ajustes y precios de planes guardados.');
   }
 
   // --------------------------------------------------------------------------
@@ -1703,6 +1845,15 @@
       document.getElementById('initial-paid-wrap').style.display = show;
       document.getElementById('initial-method-wrap').style.display = show;
     });
+    document.getElementById('member-plan').addEventListener('change', (e) => {
+      const plan = getPlans().find((p) => p.id === e.target.value);
+      if (!plan) return;
+      document.getElementById('member-fee').value = plan.price;
+      if (!document.getElementById('member-id').value) {
+        document.getElementById('member-initial-paid').value = plan.price;
+        document.getElementById('member-expiration').value = applyPlanDurationISO(todayISO(), plan);
+      }
+    });
     document.getElementById('member-fee').addEventListener('input', (e) => {
       if (!document.getElementById('member-id').value) {
         document.getElementById('member-initial-paid').value = e.target.value;
@@ -1744,15 +1895,12 @@
       if (!tab) return;
       setPaymentMode(tab.dataset.payMode);
     });
-    document.getElementById('pay-months').addEventListener('change', () => {
+    document.getElementById('pay-plan').addEventListener('change', () => {
       const memberId = document.getElementById('pay-member-id').value;
       const member = state.members.find((m) => m.id === memberId);
-      const months = parseInt(document.getElementById('pay-months').value, 10) || 1;
-      if (member) {
-        const total = (Number(member.monthlyFee) || 0) * months;
-        document.getElementById('pay-total-charge').value = total;
-        document.getElementById('pay-amount').value = total;
-      }
+      const plan = getSelectedPayPlan(member);
+      document.getElementById('pay-total-charge').value = plan.price;
+      document.getElementById('pay-amount').value = plan.price;
       updatePaymentPreview();
     });
     document.getElementById('pay-total-charge').addEventListener('input', updatePaymentPreview);
