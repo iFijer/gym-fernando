@@ -1821,8 +1821,8 @@ img {
 }
 
 .badge-birthday {
-  background: #FEF08A;
-  color: #701A75;
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
   font-weight: 700;
 }
 
@@ -1831,39 +1831,24 @@ img {
   color: var(--ink-secondary);
 }
 
-#birthday-scope-toggle .filter-pill.active {
-  background: linear-gradient(135deg, #7C3AED 0%, #DB2777 100%);
-  color: #FFFFFF;
-  box-shadow: 0 3px 10px rgba(124, 58, 237, 0.28);
-}
-
 .birthday-header-card {
-  background: linear-gradient(135deg, #EDE9FE 0%, #FCE7F3 100%);
-  border: 1.5px solid #A855F7;
-  border-left: 6px solid #7C3AED;
-  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.13);
-}
-
-.birthday-header-card .panel-title {
-  color: #4C1D95;
-}
-
-.birthday-header-card .panel-subtitle {
-  color: #6B21A8;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
 }
 
 .birthday-stat-primary {
-  color: #7C3AED;
+  color: var(--accent);
 }
 
 .birthday-stat-today {
-  color: #DB2777;
+  color: var(--status-ok);
 }
 
 .birthday-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .birthday-month-group-header {
@@ -1871,14 +1856,14 @@ img {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 10px;
-  padding: 9px 15px;
+  margin-top: 8px;
+  padding: 8px 14px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, #DDD6FE 0%, #FBCFE8 100%);
-  border: 1px solid #C084FC;
-  color: #4C1D95;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-primary);
   font-family: var(--font-display);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
 }
 
@@ -1887,19 +1872,18 @@ img {
 }
 
 .birthday-month-group-header.is-current-month {
-  background: linear-gradient(135deg, #7C3AED 0%, #DB2777 100%);
-  border-color: #7C3AED;
-  color: #FFFFFF;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.24);
+  background: var(--accent-soft);
+  border-color: #93C5FD;
+  color: var(--accent-ink);
 }
 
 .birthday-month-group-count {
   font-size: 0.76rem;
   font-weight: 700;
-  padding: 2px 10px;
+  padding: 2px 9px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.9);
-  color: #6D28D9;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--accent-ink);
 }
 
 .birthday-row {
@@ -1908,32 +1892,29 @@ img {
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
-  background: linear-gradient(135deg, #F3E8FF 0%, #FCE7F3 100%);
-  border: 1.5px solid #C084FC;
-  border-left: 6px solid #7C3AED;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  box-shadow: 0 3px 12px rgba(124, 58, 237, 0.1);
-  transition: box-shadow 150ms ease, border-color 150ms ease, transform 150ms ease;
+  box-shadow: var(--shadow-xs);
+  transition: box-shadow 150ms ease, border-color 150ms ease;
 }
 
 .birthday-row:hover {
-  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.18);
-  border-color: #9333EA;
-  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--border-strong);
 }
 
-/* Eye-catching festive card for someone celebrating their birthday TODAY */
+/* Strong royal blue highlight ONLY for today's birthday celebrants */
 .birthday-row.is-today {
-  background: linear-gradient(135deg, #6D28D9 0%, #C026D3 52%, #EC4899 100%);
-  border: 2px solid #FACC15;
-  border-left: 7px solid #FACC15;
+  background: linear-gradient(135deg, #1246A6 0%, #1D63DC 60%, #2563EB 100%);
+  border: 2px solid #0E357E;
   color: #FFFFFF;
-  box-shadow: 0 10px 26px rgba(192, 38, 211, 0.34);
+  box-shadow: 0 10px 24px rgba(29, 99, 220, 0.34);
 }
 
 .birthday-row.is-today:hover {
-  border-color: #FDE047;
-  box-shadow: 0 14px 32px rgba(192, 38, 211, 0.42);
+  border-color: #60A5FA;
+  box-shadow: 0 12px 28px rgba(29, 99, 220, 0.42);
 }
 
 .birthday-row.is-today .member-name {
@@ -1942,55 +1923,53 @@ img {
 
 .birthday-row.is-today .member-meta,
 .birthday-row.is-today .meter-date {
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .birthday-row.is-today .avatar {
-  border: 2.5px solid #FACC15;
+  border: 2px solid rgba(255, 255, 255, 0.85);
 }
 
 .birthday-row.is-today .btn-secondary {
-  background: #FACC15;
-  border-color: #FACC15;
-  color: #4C1D95;
+  background: #FFFFFF;
+  border-color: #FFFFFF;
+  color: #0E357E;
   font-weight: 700;
 }
 
 .birthday-row.is-today .btn-secondary:hover {
-  background: #FDE047;
-  border-color: #FDE047;
+  background: #EAF2FF;
+  border-color: #EAF2FF;
 }
 
 .birthday-row.is-today .btn-ghost {
   color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 .birthday-row.is-today .btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .birthday-date-box {
   width: 60px;
   height: 60px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #7C3AED 0%, #9333EA 100%);
-  border: 1px solid #7C3AED;
-  color: #FFFFFF;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-primary);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 3px 8px rgba(124, 58, 237, 0.24);
 }
 
 .birthday-row.is-today .birthday-date-box {
-  background: linear-gradient(135deg, #FACC15 0%, #F59E0B 100%);
-  border-color: #FEF08A;
-  color: #4C1D95;
-  box-shadow: 0 4px 12px rgba(250, 204, 21, 0.45);
+  background: #0D2240;
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #FFFFFF;
 }
 
 .birthday-day-num {
@@ -2007,7 +1986,7 @@ img {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin-top: 3px;
-  opacity: 0.92;
+  opacity: 0.82;
 }
 
 .birthday-actions {
@@ -2017,34 +1996,34 @@ img {
 }
 
 .birthday-empty-state {
-  background: linear-gradient(135deg, #F3E8FF 0%, #FCE7F3 100%);
-  border-color: #C084FC;
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
 }
 
 .birthday-empty-icon {
-  background: #7C3AED;
-  color: #FFFFFF;
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
 }
 
 .birthday-missing-note {
   margin-top: 4px;
   padding: 11px 15px;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px dashed #C084FC;
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-strong);
   font-size: 0.83rem;
-  color: #6B21A8;
+  color: var(--ink-secondary);
 }
 
-/* Also highlight member card in Clientes when it's their birthday today */
+/* Strong blue highlight in Clientes when it's their birthday today */
 .member-card.is-birthday-today {
-  background: linear-gradient(145deg, #FDF4FF 0%, #FFF1F2 100%);
-  border: 2px solid #D946EF;
-  box-shadow: 0 8px 22px rgba(217, 70, 239, 0.18);
+  background: #EEF5FF;
+  border: 2px solid #1D63DC;
+  box-shadow: 0 8px 20px rgba(29, 99, 220, 0.18);
 }
 
 .badge-birthday-pill {
-  background: linear-gradient(135deg, #9333EA 0%, #EC4899 100%);
+  background: #1D63DC;
   color: #FFFFFF;
   font-weight: 700;
 }
