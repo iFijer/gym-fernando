@@ -5,12 +5,14 @@ Aplicación web 100% local (sin necesidad de instalar servidores ni bases de dat
 ## Funciones principales
 
 - **Registro de Clientes (`Clientes`)**:
-  - Nombre completo, edad, teléfono, notas y **fotografía** (subir desde archivo o tomar directamente con la cámara web, con optimización automática).
+  - Nombre completo, edad, **fecha de cumpleaños** (calcula la edad automáticamente), teléfono, notas y **fotografía** (subir desde archivo o tomar directamente con la cámara web, con optimización automática).
   - Cálculo en tiempo real de los **días restantes de mensualidad** con barra de vigencia y estados (`Activo`, `Por vencer`, `Vencido`).
   - Vista en tarjetas o tabla, búsqueda instantánea y ficha individual con historial de pagos.
 - **Avisos de Vencimiento (`Avisos`)**:
   - Lista automáticamente a todos los clientes cuya mensualidad vence en **7 días o menos** (configurable en *Ajustes*) y a los ya vencidos.
   - Botón directo **Registrar pago** en cada cliente: al confirmar el pago, renueva la mensualidad, suma el ingreso al mes correspondiente y **quita al cliente automáticamente del listado de avisos**.
+- **Cumpleaños del Mes (`Cumpleaños`)**:
+  - Muestra en orden cronológico todos los clientes que cumplen años en el mes actual (con selector para consultar cualquier mes), destaca a quienes cumplen hoy e incluye botón para copiar un saludo listo para enviar.
 - **Ingresos Mensuales (`Ingresos Mensuales`)**:
   - Gráfica interactiva de barras por mes con línea de promedio mensual y selector de año.
   - Tabla de totales por mes con variación porcentual respecto al mes anterior.

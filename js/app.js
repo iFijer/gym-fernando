@@ -17,6 +17,7 @@
     memberFilter: 'all', // all | active | expiring | expired
     memberViewMode: 'grid', // grid | table
     alertFilter: 'all', // all | soon | overdue
+    birthdayMonth: new Date().getMonth(), // 0..11
     selectedYear: new Date().getFullYear(),
     selectedMonth: null, // null | 0..11
     draftPhoto: '',
@@ -70,6 +71,28 @@
     if (!d) return '—';
     const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
     return `${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  }
+
+  function formatBirthdayDayMonth(iso) {
+    const d = parseISODate(iso);
+    if (!d) return '—';
+    const fullMonths = GymApp.FULL_MONTHS || [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ];
+    return `${d.getDate()} de ${fullMonths[d.getMonth()].toLowerCase()}`;
+  }
+
+  function calculateAgeFromBirthDate(iso) {
+    const b = parseISODate(iso);
+    if (!b) return null;
+    const now = new Date();
+    let age = now.getFullYear() - b.getFullYear();
+    const mDiff = now.getMonth() - b.getMonth();
+    if (mDiff < 0 || (mDiff === 0 && now.getDate() < b.getDate())) {
+      age -= 1;
+    }
+    return age >= 0 && age <= 120 ? age : null;
   }
 
   function formatCurrency(amount) {
@@ -186,6 +209,10 @@
       title: 'Avisos de vencimiento',
       subtitle: 'Clientes con 7 días o menos restantes · Cobra desde aquí para quitarlos del listado'
     },
+    cumpleanos: {
+      title: 'Cumpleaños del mes',
+      subtitle: 'Lista de clientes que cumplen años este mes para felicitarlos'
+    },
     ingresos: {
       title: 'Ingresos mensuales',
       subtitle: 'Totales recaudados, gráficas por mes e historial de pagos'
@@ -214,6 +241,8 @@
       renderIngresos();
     } else if (viewName === 'avisos') {
       renderAvisos();
+    } else if (viewName === 'cumpleanos') {
+      renderCumpleanos();
     } else {
       renderClientes();
     }
@@ -239,26 +268,45 @@
     updateGlobalCounters();
     renderClientes();
     renderAvisos();
+    renderCumpleanos();
     renderIngresos();
   }
 
   function updateGlobalCounters() {
     const threshold = getAlertThreshold();
+    const now = new Date();
+    const curMonth = now.getMonth();
+    const curDay = now.getDate();
+
     let activeCount = 0;
     let expiringCount = 0;
     let expiredCount = 0;
+    let bdaysThisMonth = 0;
+    let bdaysToday = 0;
 
     state.members.forEach((m) => {
       const d = daysRemaining(m.expirationDate);
       if (d < 0) expiredCount++;
       else if (d <= threshold) expiringCount++;
       else activeCount++;
+
+      const b = parseISODate(m.birthDate);
+      if (b && b.getMonth() === curMonth) {
+        bdaysThisMonth++;
+        if (b.getDate() === curDay) bdaysToday++;
+      }
     });
 
     const totalAlerts = expiringCount + expiredCount;
     const badge = document.getElementById('avisos-badge');
     badge.textContent = String(totalAlerts);
     badge.classList.toggle('zero', totalAlerts === 0);
+
+    const bdayBadge = document.getElementById('cumpleanos-badge');
+    if (bdayBadge) {
+      bdayBadge.textContent = String(bdaysThisMonth);
+      bdayBadge.className = 'nav-badge ' + (bdaysToday > 0 ? 'today' : bdaysThisMonth > 0 ? 'soft' : 'zero');
+    }
 
     document.getElementById('kpi-total-members').textContent = String(state.members.length);
     document.getElementById('kpi-active-members').textContent = String(activeCount);
@@ -434,7 +482,116 @@
   }
 
   // --------------------------------------------------------------------------
-  // View 3: Ingresos Mensuales
+  // View 3: Cumpleaños del mes
+  // --------------------------------------------------------------------------
+  function renderCumpleanos() {
+    const fullMonths = GymApp.FULL_MONTHS || [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ];
+    const shortMonths = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+    const selectEl = document.getElementById('birthday-month-select');
+    if (selectEl) {
+      selectEl.innerHTML = fullMonths
+        .map((name, idx) => `<option value="${idx}" ${idx === ui.birthdayMonth ? 'selected' : ''}>${name}</option>`)
+        .join('');
+    }
+
+    const now = new Date();
+    const curMonth = now.getMonth();
+    const curDay = now.getDate();
+    const curYear = now.getFullYear();
+
+    const monthName = fullMonths[ui.birthdayMonth];
+    const backBtn = document.getElementById('btn-bday-current-month');
+    if (backBtn) backBtn.style.display = ui.birthdayMonth !== curMonth ? 'inline-flex' : 'none';
+
+    document.getElementById('birthdays-panel-title').textContent = `Cumpleaños de ${monthName}`;
+    document.getElementById('birthdays-month-lbl').textContent = `En ${monthName.toLowerCase()}`;
+
+    const matches = state.members
+      .map((m) => {
+        const b = parseISODate(m.birthDate);
+        if (!b || b.getMonth() !== ui.birthdayMonth) return null;
+        const day = b.getDate();
+        const turningAge = curYear - b.getFullYear();
+        const isCurrentMonth = ui.birthdayMonth === curMonth;
+        const isToday = isCurrentMonth && day === curDay;
+        const diffDays = isCurrentMonth ? day - curDay : null;
+        return { member: m, birthDateObj: b, day, turningAge, isToday, diffDays };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.day - b.day);
+
+    const todayTotal = state.members.filter((m) => {
+      const b = parseISODate(m.birthDate);
+      return b && b.getMonth() === curMonth && b.getDate() === curDay;
+    }).length;
+
+    document.getElementById('birthdays-month-count').textContent = String(matches.length);
+    document.getElementById('birthdays-today-count').textContent = String(todayTotal);
+
+    const listEl = document.getElementById('birthdays-list');
+    const emptyEl = document.getElementById('birthdays-empty');
+
+    if (matches.length === 0) {
+      listEl.innerHTML = '';
+      document.getElementById('birthdays-empty-title').textContent = `Sin cumpleaños registrados en ${monthName.toLowerCase()}`;
+      emptyEl.style.display = 'block';
+      return;
+    }
+
+    emptyEl.style.display = 'none';
+    listEl.innerHTML = matches.map(({ member, day, turningAge, isToday, diffDays }) => {
+      let timingBadge = '';
+      if (isToday) {
+        timingBadge = '<span class="badge badge-birthday" style="align-self:flex-start;">¡Hoy es su cumpleaños!</span>';
+      } else if (diffDays !== null && diffDays > 0) {
+        timingBadge = `<span class="badge badge-ok" style="align-self:flex-start;">${diffDays === 1 ? 'Mañana' : `En ${diffDays} días`}</span>`;
+      } else if (diffDays !== null && diffDays < 0) {
+        timingBadge = '<span class="badge badge-neutral" style="align-self:flex-start;">Ya celebró este mes</span>';
+      } else {
+        timingBadge = `<span class="badge badge-neutral" style="align-self:flex-start;">${day} de ${monthName.toLowerCase()}</span>`;
+      }
+
+      const ageText = turningAge > 0 && turningAge < 120
+        ? `Cumple ${turningAge} años`
+        : `${member.age} años`;
+
+      return `
+        <div class="birthday-row ${isToday ? 'is-today' : ''}">
+          <div class="birthday-date-box">
+            <span class="birthday-day-num">${String(day).padStart(2, '0')}</span>
+            <span class="birthday-day-mon">${shortMonths[ui.birthdayMonth]}</span>
+          </div>
+          ${renderAvatarHtml(member)}
+          <div class="member-identity">
+            <div class="member-name">${escapeHtml(member.fullName)}</div>
+            <div class="member-meta">
+              <span>${escapeHtml(ageText)}</span>
+              ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : ''}
+            </div>
+          </div>
+          <div class="alert-countdown">
+            ${timingBadge}
+            <span class="meter-date">Fecha: ${formatDateHuman(member.birthDate)}</span>
+          </div>
+          <div class="birthday-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-action="copy-greeting" data-id="${escapeHtml(member.id)}">
+              Copiar saludo
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">
+              Ver ficha
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // --------------------------------------------------------------------------
+  // View 4: Ingresos Mensuales
   // --------------------------------------------------------------------------
   function getAvailableYears() {
     const years = new Set([new Date().getFullYear()]);
@@ -674,6 +831,7 @@
 
     document.getElementById('member-id').value = member ? member.id : '';
     document.getElementById('member-fullname').value = member ? member.fullName : '';
+    document.getElementById('member-birthday').value = member ? (member.birthDate || '') : '';
     document.getElementById('member-age').value = member ? member.age : '';
     document.getElementById('member-phone').value = member ? (member.phone || '') : '';
     document.getElementById('member-fee').value = member
@@ -702,6 +860,7 @@
     e.preventDefault();
     const id = document.getElementById('member-id').value;
     const fullName = document.getElementById('member-fullname').value.trim();
+    const birthDate = document.getElementById('member-birthday').value || '';
     const age = parseInt(document.getElementById('member-age').value, 10);
     const phone = document.getElementById('member-phone').value.trim();
     const monthlyFee = Math.max(0, Number(document.getElementById('member-fee').value) || 0);
@@ -717,6 +876,7 @@
       const existing = state.members.find((m) => m.id === id);
       if (existing) {
         existing.fullName = fullName;
+        existing.birthDate = birthDate;
         existing.age = age;
         existing.phone = phone;
         existing.monthlyFee = monthlyFee;
@@ -729,6 +889,7 @@
       const newMember = {
         id: generateId('CLI'),
         fullName,
+        birthDate,
         age,
         phone,
         photo: ui.draftPhoto,
@@ -889,7 +1050,7 @@
         <div style="min-width:0;flex:1;">
           <h3 style="font-size:1.25rem;margin-bottom:4px;">${escapeHtml(member.fullName)}</h3>
           <div style="font-size:0.86rem;color:var(--ink-secondary);margin-bottom:8px;">
-            ${escapeHtml(member.age)} años ${member.phone ? `· Tel. ${escapeHtml(member.phone)}` : ''} · ID ${escapeHtml(member.id)}
+            ${escapeHtml(member.age)} años ${member.birthDate ? `· Cumpleaños: ${escapeHtml(formatBirthdayDayMonth(member.birthDate))}` : ''} ${member.phone ? `· Tel. ${escapeHtml(member.phone)}` : ''} · ID ${escapeHtml(member.id)}
           </div>
           <span class="badge ${status.badgeClass}">${escapeHtml(status.label)}</span>
         </div>
@@ -1158,7 +1319,7 @@
       renderClientes();
     });
 
-    // Delegated member card / table actions
+    // Delegated member card / table / alerts / birthdays actions
     const handleMemberAction = (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
@@ -1168,10 +1329,43 @@
       else if (action === 'edit') openMemberModal(id);
       else if (action === 'detail') openDetailModal(id);
       else if (action === 'delete') handleDeleteMember(id);
+      else if (action === 'copy-greeting') {
+        const member = state.members.find((m) => m.id === id);
+        if (!member) return;
+        const firstName = member.fullName.trim().split(/\s+/)[0] || member.fullName;
+        const gymName = (state.settings && state.settings.gymName) || 'Gym Fernando';
+        const msg = `¡Feliz cumpleaños, ${firstName}! Todo el equipo de ${gymName} te desea un excelente día lleno de salud, energía y grandes metas.`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(msg)
+            .then(() => showToast(`Saludo copiado para ${firstName}`))
+            .catch(() => showToast(msg));
+        } else {
+          showToast(`Saludo listo: ${msg}`);
+        }
+      }
     };
     document.getElementById('members-grid').addEventListener('click', handleMemberAction);
     document.getElementById('members-table-body').addEventListener('click', handleMemberAction);
     document.getElementById('alerts-list').addEventListener('click', handleMemberAction);
+    document.getElementById('birthdays-list').addEventListener('click', handleMemberAction);
+
+    // Cumpleaños month switcher
+    document.getElementById('birthday-month-select').addEventListener('change', (e) => {
+      ui.birthdayMonth = parseInt(e.target.value, 10);
+      renderCumpleanos();
+    });
+    document.getElementById('btn-bday-prev-month').addEventListener('click', () => {
+      ui.birthdayMonth = (ui.birthdayMonth + 11) % 12;
+      renderCumpleanos();
+    });
+    document.getElementById('btn-bday-next-month').addEventListener('click', () => {
+      ui.birthdayMonth = (ui.birthdayMonth + 1) % 12;
+      renderCumpleanos();
+    });
+    document.getElementById('btn-bday-current-month').addEventListener('click', () => {
+      ui.birthdayMonth = new Date().getMonth();
+      renderCumpleanos();
+    });
 
     // Avisos filter
     document.getElementById('alerts-filter-group').addEventListener('click', (e) => {
@@ -1226,6 +1420,12 @@
 
     // Member form & photo controls
     document.getElementById('form-member').addEventListener('submit', handleSaveMember);
+    document.getElementById('member-birthday').addEventListener('change', (e) => {
+      const calcAge = calculateAgeFromBirthDate(e.target.value);
+      if (calcAge !== null) {
+        document.getElementById('member-age').value = String(calcAge);
+      }
+    });
     document.getElementById('member-record-initial-payment').addEventListener('change', (e) => {
       document.getElementById('initial-method-wrap').style.display = e.target.checked ? 'flex' : 'none';
     });
@@ -1336,6 +1536,19 @@
     const saved = await GymApp.DB.loadState();
     if (saved && Array.isArray(saved.members)) {
       state = saved;
+      // Backfill demo birthdays seamlessly if user already opened the initial demo before this update
+      if (state.isDemo && state.members.some((m) => !m.birthDate)) {
+        const freshDemo = GymApp.createDemoState();
+        const bdayById = new Map(freshDemo.members.map((m) => [m.id, m.birthDate]));
+        let updated = false;
+        state.members.forEach((m) => {
+          if (!m.birthDate && bdayById.has(m.id)) {
+            m.birthDate = bdayById.get(m.id);
+            updated = true;
+          }
+        });
+        if (updated) await GymApp.DB.saveState(state);
+      }
     } else {
       state = GymApp.createDemoState();
       await GymApp.DB.saveState(state);

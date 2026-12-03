@@ -333,6 +333,7 @@
         'ID',
         'Nombre Completo',
         'Edad',
+        'Fecha de Cumpleaños',
         'Teléfono',
         'Estado',
         'Días Restantes',
@@ -351,6 +352,7 @@
         m.id,
         m.fullName,
         { v: Number(m.age) || 0, t: 'n', s: 3 },
+        m.birthDate || '',
         m.phone || '',
         status,
         { v: days, t: 'n', s: 3 },
@@ -454,7 +456,7 @@
     const bytes = createWorkbookBytes([
       {
         name: 'Clientes',
-        colWidths: [14, 28, 8, 16, 14, 16, 16, 18, 14, 12, 28],
+        colWidths: [14, 28, 8, 19, 16, 14, 16, 16, 18, 14, 12, 28],
         rows: clientRows
       },
       {

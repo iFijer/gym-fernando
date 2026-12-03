@@ -30,11 +30,18 @@
     const currentYear = today.getFullYear();
     const currentMonth = today.getMonth(); // 0..11
 
+    const todayDay = today.getDate();
+    const bdayInMonth = (age, monthIdx0, day) =>
+      isoMonthDay(currentYear - age, monthIdx0, Math.max(1, day));
+    const nextMonthIdx = (currentMonth + 1) % 12;
+    const prevMonthIdx = (currentMonth + 11) % 12;
+
     const members = [
       {
         id: 'CLI-101',
         fullName: 'Carlos Mendoza Ríos',
         age: 28,
+        birthDate: bdayInMonth(28, currentMonth, todayDay), // Cumple hoy
         phone: '55 4128 9034',
         photo: photos.carlos || '',
         joinDate: isoOffset(-152),
@@ -46,6 +53,7 @@
         id: 'CLI-102',
         fullName: 'Valeria Soto Delgado',
         age: 32,
+        birthDate: bdayInMonth(32, currentMonth, Math.min(28, todayDay + 6)), // Este mes
         phone: '55 3891 4412',
         photo: photos.valeria || '',
         joinDate: isoOffset(-210),
@@ -57,6 +65,7 @@
         id: 'CLI-103',
         fullName: 'Diego Ramírez Vega',
         age: 41,
+        birthDate: bdayInMonth(41, nextMonthIdx, 14),
         phone: '55 7720 1189',
         photo: photos.diego || '',
         joinDate: isoOffset(-124),
@@ -68,6 +77,7 @@
         id: 'CLI-104',
         fullName: 'Sofía Herrera Luna',
         age: 24,
+        birthDate: bdayInMonth(24, currentMonth, Math.min(28, todayDay + 15)), // Este mes
         phone: '55 6190 3305',
         photo: photos.sofia || '',
         joinDate: isoOffset(-95),
@@ -79,6 +89,7 @@
         id: 'CLI-105',
         fullName: 'Roberto Castro Morales',
         age: 54,
+        birthDate: bdayInMonth(54, prevMonthIdx, 22),
         phone: '55 2904 7761',
         photo: photos.roberto || '',
         joinDate: isoOffset(-185),
@@ -90,6 +101,7 @@
         id: 'CLI-106',
         fullName: 'Andrea Morales Cruz',
         age: 21,
+        birthDate: bdayInMonth(21, currentMonth, Math.max(1, todayDay - 1)), // Este mes (ayer o día 1)
         phone: '55 8832 5419',
         photo: photos.andrea || '',
         joinDate: isoOffset(-64),

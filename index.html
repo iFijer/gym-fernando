@@ -50,6 +50,22 @@
           <span class="nav-badge zero" id="avisos-badge">0</span>
         </button>
 
+        <button type="button" class="nav-item" id="nav-cumpleanos" data-view="cumpleanos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
+            <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" />
+            <path d="M2 21h20" />
+            <path d="M7 8v3" />
+            <path d="M12 8v3" />
+            <path d="M17 8v3" />
+            <path d="M7 4h.01" />
+            <path d="M12 4h.01" />
+            <path d="M17 4h.01" />
+          </svg>
+          <span>Cumpleaños</span>
+          <span class="nav-badge zero" id="cumpleanos-badge">0</span>
+        </button>
+
         <button type="button" class="nav-item" id="nav-ingresos" data-view="ingresos">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="20" x2="18" y2="10" />
@@ -266,7 +282,52 @@
           </div>
         </section>
 
-        <!-- ======================== VIEW 3: INGRESOS MENSUALES ======================== -->
+        <!-- ======================== VIEW 3: CUMPLEAÑOS DEL MES ======================== -->
+        <section class="view-panel" id="view-cumpleanos" aria-labelledby="page-title">
+          <div class="alerts-header-card">
+            <div>
+              <h2 class="panel-title" id="birthdays-panel-title">Cumpleaños del mes</h2>
+              <p class="panel-subtitle">Consulta quién cumple años este mes para felicitarlos en recepción o enviarles un mensaje.</p>
+            </div>
+            <div class="alerts-summary-nums">
+              <div class="alert-stat">
+                <span class="alert-stat-val" style="color: var(--accent);" id="birthdays-month-count">0</span>
+                <span class="alert-stat-lbl" id="birthdays-month-lbl">En este mes</span>
+              </div>
+              <div class="alert-stat">
+                <span class="alert-stat-val" style="color: var(--status-ok);" id="birthdays-today-count">0</span>
+                <span class="alert-stat-lbl">Cumplen hoy</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="year-switcher">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-bday-prev-month" aria-label="Mes anterior">◀</button>
+              <select id="birthday-month-select" aria-label="Seleccionar mes de cumpleaños"></select>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-bday-next-month" aria-label="Mes siguiente">▶</button>
+            </div>
+            <div class="toolbar-right">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-bday-current-month" style="display:none;">Volver al mes actual</button>
+            </div>
+          </div>
+
+          <div class="birthday-list" id="birthdays-list"></div>
+
+          <div class="empty-state" id="birthdays-empty" style="display: none;">
+            <div class="empty-icon">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
+                <path d="M2 21h20" />
+                <path d="M7 8v3M12 8v3M17 8v3" />
+              </svg>
+            </div>
+            <h3 id="birthdays-empty-title">Sin cumpleaños registrados en este mes</h3>
+            <p>Agrega la fecha de cumpleaños al registrar o editar tus clientes para verlos automáticamente aquí.</p>
+          </div>
+        </section>
+
+        <!-- ======================== VIEW 4: INGRESOS MENSUALES ======================== -->
         <section class="view-panel" id="view-ingresos" aria-labelledby="page-title">
           <div class="revenue-top-bar">
             <div class="year-switcher">
@@ -439,6 +500,12 @@
             </div>
 
             <div class="form-field">
+              <label for="member-birthday">Fecha de cumpleaños</label>
+              <input type="date" id="member-birthday" />
+              <span class="field-hint">Al elegirla se calcula la edad automáticamente.</span>
+            </div>
+
+            <div class="form-field">
               <label for="member-age">Edad <span class="req">*</span></label>
               <input type="number" id="member-age" required min="8" max="110" placeholder="Ej. 28" />
             </div>
@@ -453,7 +520,7 @@
               <input type="number" id="member-fee" min="0" step="10" required />
             </div>
 
-            <div class="form-field">
+            <div class="form-field full">
               <label for="member-expiration">Fecha de vencimiento <span class="req">*</span></label>
               <input type="date" id="member-expiration" required />
               <span class="field-hint" id="member-exp-hint">Por defecto 1 mes a partir de hoy.</span>
