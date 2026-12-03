@@ -1821,13 +1821,37 @@ img {
 }
 
 .badge-birthday {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: #FCE7F3;
+  color: #BE185D;
 }
 
 .badge-neutral {
   background: #E6EFFA;
   color: var(--ink-secondary);
+}
+
+.birthday-header-card {
+  background: linear-gradient(135deg, #F5EEFF 0%, #FFF0F7 100%);
+  border: 1.5px solid #D8B4FE;
+  border-left: 5px solid #8B5CF6;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.08);
+}
+
+.birthday-header-card .panel-title {
+  color: #4C1D95;
+}
+
+.birthday-header-card .panel-subtitle {
+  color: #6B21A8;
+  opacity: 0.85;
+}
+
+.birthday-stat-primary {
+  color: #7C3AED;
+}
+
+.birthday-stat-today {
+  color: #DB2777;
 }
 
 .birthday-list {
@@ -1836,35 +1860,74 @@ img {
   gap: 10px;
 }
 
+.birthday-month-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: #EDE9FE;
+  border: 1px solid #DDD6FE;
+  color: #5B21B6;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.birthday-month-group-header:first-child {
+  margin-top: 0;
+}
+
+.birthday-month-group-header.is-current-month {
+  background: linear-gradient(135deg, #E9D5FF 0%, #FCE7F3 100%);
+  border-color: #C084FC;
+  color: #581C87;
+}
+
+.birthday-month-group-count {
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.82);
+  color: #6D28D9;
+}
+
 .birthday-row {
   display: grid;
   grid-template-columns: 64px auto minmax(180px, 1.4fr) minmax(150px, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background: linear-gradient(135deg, #FAF5FF 0%, #FFF7FB 100%);
+  border: 1px solid #E9D5FF;
+  border-left: 4px solid #A855F7;
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-xs);
-  transition: box-shadow 150ms ease, border-color 150ms ease;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.06);
+  transition: box-shadow 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
 .birthday-row:hover {
-  box-shadow: var(--shadow-sm);
-  border-color: var(--border-strong);
+  box-shadow: 0 6px 16px rgba(124, 58, 237, 0.12);
+  border-color: #C084FC;
 }
 
 .birthday-row.is-today {
-  background: #F4F9FF;
-  border-color: #93C5FD;
+  background: linear-gradient(135deg, #F3E8FF 0%, #FCE7F3 100%);
+  border: 1.5px solid #C084FC;
+  border-left: 5px solid #DB2777;
+  box-shadow: 0 4px 16px rgba(219, 39, 119, 0.14);
 }
 
 .birthday-date-box {
   width: 60px;
   height: 60px;
   border-radius: 12px;
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-subtle);
+  background: #F3E8FF;
+  border: 1px solid #D8B4FE;
+  color: #6D28D9;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1873,8 +1936,8 @@ img {
 }
 
 .birthday-row.is-today .birthday-date-box {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: linear-gradient(135deg, #7C3AED 0%, #DB2777 100%);
+  border-color: transparent;
   color: #FFFFFF;
 }
 
@@ -1892,13 +1955,23 @@ img {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin-top: 3px;
-  opacity: 0.78;
+  opacity: 0.85;
 }
 
 .birthday-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.birthday-empty-state {
+  background: linear-gradient(135deg, #FAF5FF 0%, #FFF7FB 100%);
+  border-color: #D8B4FE;
+}
+
+.birthday-empty-icon {
+  background: #F3E8FF;
+  color: #7C3AED;
 }
 
 /* Pending Balance (Saldos y Abonos) */

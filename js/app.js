@@ -18,6 +18,7 @@
     memberPlanFilter: 'all', // all | planId
     memberViewMode: 'grid', // grid | table
     alertFilter: 'all', // all | soon | overdue
+    birthdayScope: 'month', // month | all
     birthdayMonth: new Date().getMonth(), // 0..11
     selectedYear: new Date().getFullYear(),
     selectedMonth: null, // null | 0..11
@@ -362,8 +363,8 @@
       subtitle: 'Clientes con 7 días o menos restantes · Cobra desde aquí para quitarlos del listado'
     },
     cumpleanos: {
-      title: 'Cumpleaños del mes',
-      subtitle: 'Lista de clientes que cumplen años este mes para felicitarlos'
+      title: 'Cumpleaños',
+      subtitle: 'Consulta cumpleaños por mes o la lista completa para felicitar a tus clientes'
     },
     ingresos: {
       title: 'Ingresos mensuales',
@@ -770,14 +771,72 @@
   }
 
   // --------------------------------------------------------------------------
-  // View 3: Cumpleaños del mes
+  // View 3: Cumpleaños (Por mes o Todos)
   // --------------------------------------------------------------------------
+  function renderBirthdayRowHtml(item, shortMonths, fullMonths) {
+    const { member, monthIdx, day, turningAge, isToday, diffDays } = item;
+    const itemMonthName = fullMonths[monthIdx] || '';
+    let timingBadge = '';
+    if (isToday) {
+      timingBadge = '<span class="badge badge-birthday" style="align-self:flex-start;">¡Hoy es su cumpleaños!</span>';
+    } else if (diffDays !== null && diffDays > 0) {
+      timingBadge = `<span class="badge badge-ok" style="align-self:flex-start;">${diffDays === 1 ? 'Mañana' : `En ${diffDays} días`}</span>`;
+    } else if (diffDays !== null && diffDays < 0) {
+      timingBadge = '<span class="badge badge-neutral" style="align-self:flex-start;">Ya celebró este mes</span>';
+    } else {
+      timingBadge = `<span class="badge badge-neutral" style="align-self:flex-start;">${day} de ${itemMonthName.toLowerCase()}</span>`;
+    }
+
+    const ageText = turningAge > 0 && turningAge < 120
+      ? `Cumple ${turningAge} años`
+      : `${member.age} años`;
+
+    return `
+      <div class="birthday-row ${isToday ? 'is-today' : ''}">
+        <div class="birthday-date-box">
+          <span class="birthday-day-num">${String(day).padStart(2, '0')}</span>
+          <span class="birthday-day-mon">${shortMonths[monthIdx]}</span>
+        </div>
+        ${renderAvatarHtml(member)}
+        <div class="member-identity">
+          <div class="member-name">${escapeHtml(member.fullName)}</div>
+          <div class="member-meta">
+            <span>${escapeHtml(ageText)}</span>
+            ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : ''}
+          </div>
+        </div>
+        <div class="alert-countdown">
+          ${timingBadge}
+          <span class="meter-date">Fecha: ${formatDateHuman(member.birthDate)}</span>
+        </div>
+        <div class="birthday-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-action="copy-greeting" data-id="${escapeHtml(member.id)}">
+            Copiar saludo
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">
+            Ver ficha
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   function renderCumpleanos() {
     const fullMonths = GymApp.FULL_MONTHS || [
       'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
       'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
     ];
     const shortMonths = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+    const isAll = ui.birthdayScope === 'all';
+
+    // Sync Por mes / Todos pills
+    document.querySelectorAll('#birthday-scope-toggle .filter-pill[data-bday-scope]').forEach((pill) => {
+      pill.classList.toggle('active', pill.dataset.bdayScope === ui.birthdayScope);
+    });
+
+    const switcherEl = document.getElementById('birthday-month-switcher');
+    if (switcherEl) switcherEl.style.display = isAll ? 'none' : 'inline-flex';
 
     const selectEl = document.getElementById('birthday-month-select');
     if (selectEl) {
@@ -793,24 +852,36 @@
 
     const monthName = fullMonths[ui.birthdayMonth];
     const backBtn = document.getElementById('btn-bday-current-month');
-    if (backBtn) backBtn.style.display = ui.birthdayMonth !== curMonth ? 'inline-flex' : 'none';
+    if (backBtn) backBtn.style.display = !isAll && ui.birthdayMonth !== curMonth ? 'inline-flex' : 'none';
 
-    document.getElementById('birthdays-panel-title').textContent = `Cumpleaños de ${monthName}`;
-    document.getElementById('birthdays-month-lbl').textContent = `En ${monthName.toLowerCase()}`;
+    document.getElementById('birthdays-panel-title').textContent = isAll
+      ? 'Todos los cumpleaños'
+      : `Cumpleaños de ${monthName}`;
+    const subEl = document.getElementById('birthdays-panel-subtitle');
+    if (subEl) {
+      subEl.textContent = isAll
+        ? 'Listado completo de cumpleaños de tus clientes ordenados de enero a diciembre.'
+        : `Consulta quién cumple años en ${monthName.toLowerCase()} para felicitarlos en recepción o enviarles un mensaje.`;
+    }
+    document.getElementById('birthdays-month-lbl').textContent = isAll
+      ? 'Registrados en total'
+      : `En ${monthName.toLowerCase()}`;
 
     const matches = state.members
       .map((m) => {
         const b = parseISODate(m.birthDate);
-        if (!b || b.getMonth() !== ui.birthdayMonth) return null;
+        if (!b) return null;
+        const monthIdx = b.getMonth();
+        if (!isAll && monthIdx !== ui.birthdayMonth) return null;
         const day = b.getDate();
         const turningAge = curYear - b.getFullYear();
-        const isCurrentMonth = ui.birthdayMonth === curMonth;
+        const isCurrentMonth = monthIdx === curMonth;
         const isToday = isCurrentMonth && day === curDay;
         const diffDays = isCurrentMonth ? day - curDay : null;
-        return { member: m, birthDateObj: b, day, turningAge, isToday, diffDays };
+        return { member: m, birthDateObj: b, monthIdx, day, turningAge, isToday, diffDays };
       })
       .filter(Boolean)
-      .sort((a, b) => a.day - b.day);
+      .sort((a, b) => (a.monthIdx - b.monthIdx) || (a.day - b.day));
 
     const todayTotal = state.members.filter((m) => {
       const b = parseISODate(m.birthDate);
@@ -825,57 +896,36 @@
 
     if (matches.length === 0) {
       listEl.innerHTML = '';
-      document.getElementById('birthdays-empty-title').textContent = `Sin cumpleaños registrados en ${monthName.toLowerCase()}`;
+      document.getElementById('birthdays-empty-title').textContent = isAll
+        ? 'Aún no hay cumpleaños registrados'
+        : `Sin cumpleaños registrados en ${monthName.toLowerCase()}`;
       emptyEl.style.display = 'block';
       return;
     }
 
     emptyEl.style.display = 'none';
-    listEl.innerHTML = matches.map(({ member, day, turningAge, isToday, diffDays }) => {
-      let timingBadge = '';
-      if (isToday) {
-        timingBadge = '<span class="badge badge-birthday" style="align-self:flex-start;">¡Hoy es su cumpleaños!</span>';
-      } else if (diffDays !== null && diffDays > 0) {
-        timingBadge = `<span class="badge badge-ok" style="align-self:flex-start;">${diffDays === 1 ? 'Mañana' : `En ${diffDays} días`}</span>`;
-      } else if (diffDays !== null && diffDays < 0) {
-        timingBadge = '<span class="badge badge-neutral" style="align-self:flex-start;">Ya celebró este mes</span>';
-      } else {
-        timingBadge = `<span class="badge badge-neutral" style="align-self:flex-start;">${day} de ${monthName.toLowerCase()}</span>`;
-      }
 
-      const ageText = turningAge > 0 && turningAge < 120
-        ? `Cumple ${turningAge} años`
-        : `${member.age} años`;
-
-      return `
-        <div class="birthday-row ${isToday ? 'is-today' : ''}">
-          <div class="birthday-date-box">
-            <span class="birthday-day-num">${String(day).padStart(2, '0')}</span>
-            <span class="birthday-day-mon">${shortMonths[ui.birthdayMonth]}</span>
-          </div>
-          ${renderAvatarHtml(member)}
-          <div class="member-identity">
-            <div class="member-name">${escapeHtml(member.fullName)}</div>
-            <div class="member-meta">
-              <span>${escapeHtml(ageText)}</span>
-              ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : ''}
+    if (isAll) {
+      let html = '';
+      let lastMonth = -1;
+      matches.forEach((item) => {
+        if (item.monthIdx !== lastMonth) {
+          lastMonth = item.monthIdx;
+          const countInMonth = matches.filter((x) => x.monthIdx === item.monthIdx).length;
+          const isCur = item.monthIdx === curMonth;
+          html += `
+            <div class="birthday-month-group-header ${isCur ? 'is-current-month' : ''}">
+              <span>${fullMonths[item.monthIdx]}${isCur ? ' · Mes actual' : ''}</span>
+              <span class="birthday-month-group-count">${countInMonth} ${countInMonth === 1 ? 'cumpleaños' : 'cumpleaños'}</span>
             </div>
-          </div>
-          <div class="alert-countdown">
-            ${timingBadge}
-            <span class="meter-date">Fecha: ${formatDateHuman(member.birthDate)}</span>
-          </div>
-          <div class="birthday-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-action="copy-greeting" data-id="${escapeHtml(member.id)}">
-              Copiar saludo
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">
-              Ver ficha
-            </button>
-          </div>
-        </div>
-      `;
-    }).join('');
+          `;
+        }
+        html += renderBirthdayRowHtml(item, shortMonths, fullMonths);
+      });
+      listEl.innerHTML = html;
+    } else {
+      listEl.innerHTML = matches.map((item) => renderBirthdayRowHtml(item, shortMonths, fullMonths)).join('');
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -2389,8 +2439,15 @@
     document.getElementById('alerts-list').addEventListener('click', handleMemberAction);
     document.getElementById('birthdays-list').addEventListener('click', handleMemberAction);
 
-    // Cumpleaños month switcher
+    // Cumpleaños scope toggle & month switcher
+    document.getElementById('birthday-scope-toggle').addEventListener('click', (e) => {
+      const pill = e.target.closest('.filter-pill[data-bday-scope]');
+      if (!pill) return;
+      ui.birthdayScope = pill.dataset.bdayScope;
+      renderCumpleanos();
+    });
     document.getElementById('birthday-month-select').addEventListener('change', (e) => {
+      ui.birthdayScope = 'month';
       ui.birthdayMonth = parseInt(e.target.value, 10);
       renderCumpleanos();
     });

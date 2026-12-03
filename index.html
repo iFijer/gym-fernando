@@ -315,31 +315,37 @@
           </div>
         </section>
 
-        <!-- ======================== VIEW 3: CUMPLEAÑOS DEL MES ======================== -->
+        <!-- ======================== VIEW 3: CUMPLEAÑOS ======================== -->
         <section class="view-panel" id="view-cumpleanos" aria-labelledby="page-title">
-          <div class="alerts-header-card">
+          <div class="alerts-header-card birthday-header-card">
             <div>
               <h2 class="panel-title" id="birthdays-panel-title">Cumpleaños del mes</h2>
-              <p class="panel-subtitle">Consulta quién cumple años este mes para felicitarlos en recepción o enviarles un mensaje.</p>
+              <p class="panel-subtitle" id="birthdays-panel-subtitle">Consulta quién cumple años por mes o revisa la lista completa para felicitarlos en recepción.</p>
             </div>
             <div class="alerts-summary-nums">
               <div class="alert-stat">
-                <span class="alert-stat-val" style="color: var(--accent);" id="birthdays-month-count">0</span>
+                <span class="alert-stat-val birthday-stat-primary" id="birthdays-month-count">0</span>
                 <span class="alert-stat-lbl" id="birthdays-month-lbl">En este mes</span>
               </div>
               <div class="alert-stat">
-                <span class="alert-stat-val" style="color: var(--status-ok);" id="birthdays-today-count">0</span>
+                <span class="alert-stat-val birthday-stat-today" id="birthdays-today-count">0</span>
                 <span class="alert-stat-lbl">Cumplen hoy</span>
               </div>
             </div>
           </div>
 
           <div class="toolbar">
-            <div class="year-switcher">
+            <div class="filter-group" id="birthday-scope-toggle" role="group" aria-label="Modo de visualización de cumpleaños">
+              <button type="button" class="filter-pill active" data-bday-scope="month">Por mes</button>
+              <button type="button" class="filter-pill" data-bday-scope="all">Todos los cumpleaños</button>
+            </div>
+
+            <div class="year-switcher" id="birthday-month-switcher">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-bday-prev-month" aria-label="Mes anterior">◀</button>
               <select id="birthday-month-select" aria-label="Seleccionar mes de cumpleaños"></select>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-bday-next-month" aria-label="Mes siguiente">▶</button>
             </div>
+
             <div class="toolbar-right">
               <button type="button" class="btn btn-secondary btn-sm" id="btn-bday-current-month" style="display:none;">Volver al mes actual</button>
             </div>
@@ -347,8 +353,8 @@
 
           <div class="birthday-list" id="birthdays-list"></div>
 
-          <div class="empty-state" id="birthdays-empty" style="display: none;">
-            <div class="empty-icon">
+          <div class="empty-state birthday-empty-state" id="birthdays-empty" style="display: none;">
+            <div class="empty-icon birthday-empty-icon">
               <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
                 <path d="M2 21h20" />
