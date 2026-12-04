@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%231D63DC'/%3E%3Cpath d='M9 14v8m3-10v12m12-12v12m3-10v8M12 18h12' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles/index.css?v=20261204a" />
+  <link rel="stylesheet" href="styles/index.css?v=20261204g2" />
 </head>
 <body>
   <canvas id="bg-orbs-canvas" aria-hidden="true"></canvas>
@@ -26,7 +26,7 @@
         </div>
         <div class="brand-info">
           <div class="brand-name" id="sidebar-gym-name">Gym Fernando</div>
-          <div class="brand-sub">Registro local de gimnasio</div>
+          <div class="brand-sub">Sincronizado en la nube · GYM 2</div>
         </div>
       </div>
 
@@ -78,11 +78,11 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="sync-pill" id="sync-status-pill">
+        <div class="sync-pill clickable" id="sync-status-pill" title="Estado de conexión con Firebase">
           <span class="sync-dot" id="sync-dot"></span>
           <div class="sync-text">
-            <strong id="sync-title">Guardado local activo</strong>
-            <span id="sync-subtitle">Base de datos en tu PC</span>
+            <strong id="sync-title">Conectando Firebase...</strong>
+            <span id="sync-subtitle">Sincronización en la nube</span>
           </div>
         </div>
 
@@ -92,7 +92,7 @@
             <polyline points="7 10 12 15 17 10" />
             <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
-          <span>Excel y Respaldo</span>
+          <span>Nube y Respaldo</span>
         </button>
 
         <button type="button" class="nav-item" id="btn-open-settings">
@@ -123,13 +123,13 @@
         </div>
 
         <div class="topbar-actions">
-          <button type="button" class="btn btn-secondary" id="btn-quick-backup" title="Descargar Excel y respaldo completo">
+          <button type="button" class="btn btn-secondary" id="btn-quick-backup" title="Nube Firebase, Excel y respaldo completo">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span class="btn-label-hide-sm">Descargar respaldo</span>
+            <span class="btn-label-hide-sm">Excel y Respaldo</span>
           </button>
           <button type="button" class="btn btn-primary" id="btn-new-member">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -142,24 +142,22 @@
       </header>
 
       <main class="content-wrap">
-        <!-- Persistent Excel Link Gate Banner -->
-        <div class="excel-gate-banner" id="excel-gate-banner" style="display: none;" role="alert">
+        <!-- Optional Local-to-Firebase Migration Banner (if browser has GYM 1 data and cloud is empty) -->
+        <div class="excel-gate-banner reconnect" id="cloud-migration-banner" style="display: none;" role="status">
           <div class="excel-gate-text">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="12" y1="12" x2="12" y2="16" />
-              <line x1="12" y1="19" x2="12.01" y2="19" />
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
             </svg>
             <div>
-              <strong id="excel-gate-title">Excel sin vincular</strong>
-              <span id="excel-gate-desc">Vincula un archivo .xlsx en tu PC o carpeta de Google Drive. No se generará ni guardará ningún registro hasta vincularlo.</span>
+              <strong id="migration-banner-title">Datos locales detectados en este navegador</strong>
+              <span id="migration-banner-desc">Puedes subir tus clientes y pagos anteriores a Firebase con un clic para verlos en todos tus dispositivos.</span>
             </div>
           </div>
           <div class="excel-gate-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-banner-reconnect" style="display:none;">Activar sincronización</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-banner-link-new">Crear y vincular Excel</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-link-existing">Abrir Excel existente</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-migrate-local-to-cloud">Subir a Firebase</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-dismiss-migration">Omitir</button>
           </div>
         </div>
 
@@ -714,13 +712,13 @@
     </div>
   </div>
 
-  <!-- ======================== MODAL: RESPALDO, EXCEL Y GOOGLE DRIVE ======================== -->
+  <!-- ======================== MODAL: NUBE FIREBASE, EXCEL Y RESPALDO ======================== -->
   <div class="modal-backdrop" id="modal-backup" role="dialog" aria-modal="true" aria-labelledby="modal-backup-title">
     <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <div>
-          <h2 id="modal-backup-title">Respaldo, Excel y Google Drive</h2>
-          <p>Descarga toda tu información en cualquier momento o vincula un archivo local sincronizado con Google Drive.</p>
+          <h2 id="modal-backup-title">Nube Firebase, Excel y Respaldo</h2>
+          <p>Tus datos se sincronizan en tiempo real con Firebase para verlos en cualquier dispositivo. También puedes exportar a Excel o respaldo JSON.</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="modal-backup" aria-label="Cerrar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -728,10 +726,21 @@
       </div>
       <div class="modal-body">
         <div class="backup-options">
+          <div class="backup-card" style="border-color: #93C5FD; background: #F5FAFF;">
+            <div class="backup-card-info">
+              <h3>Conexión en la nube (Firebase)</h3>
+              <p id="cloud-account-desc">Conectado a Firebase Cloud Firestore.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-change-firebase-config">Configurar Firebase</button>
+              <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-cloud-signout">Cerrar sesión</button>
+            </div>
+          </div>
+
           <div class="backup-card">
             <div class="backup-card-info">
               <h3>Descargar Excel (.xlsx)</h3>
-              <p>Genera un libro de Excel real con 3 hojas: <strong>Clientes</strong>, <strong>Pagos</strong> e <strong>Ingresos Mensuales</strong>. Ábrelo en Excel o súbelo a Google Sheets / Drive.</p>
+              <p>Genera un libro de Excel real con 3 hojas: <strong>Clientes</strong>, <strong>Pagos</strong> e <strong>Ingresos Mensuales</strong> en cualquier momento.</p>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="btn-download-xlsx">Descargar Excel</button>
           </div>
@@ -739,40 +748,23 @@
           <div class="backup-card">
             <div class="backup-card-info">
               <h3>Descargar respaldo completo (.json con fotos)</h3>
-              <p>Guarda el 100% de tu base de datos incluyendo todas las fotografías, clientes, historial de pagos y ajustes para restaurarlo cuando quieras.</p>
+              <p>Guarda una copia externa del 100% de tus clientes, fotografías, pagos y ajustes.</p>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-download-json">Descargar respaldo</button>
           </div>
 
           <div class="backup-card">
             <div class="backup-card-info">
-              <h3>Guardado automático en archivo local / Google Drive</h3>
-              <p id="linked-file-desc">Vincula un archivo <strong>.xlsx</strong> (o <strong>.json</strong>) dentro de tu carpeta de <strong>Google Drive en tu PC</strong> para que se actualice automáticamente tras cada cambio.</p>
+              <h3>Importar respaldo (.json) o Excel (.xlsx) a Firebase</h3>
+              <p>Sube clientes y pagos desde un respaldo <strong>.json</strong> o un archivo <strong>.xlsx</strong> de GYM 1 directamente a tu nube de Firebase.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-reconnect-excel-modal" style="display:none;">Activar permiso</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-link-excel">Crear nuevo Excel</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-link-existing-excel">Abrir Excel existente</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-unlink-files" style="display:none;">Desvincular</button>
+              <label class="btn btn-secondary btn-sm" for="input-import-xlsx" style="margin:0;">Importar Excel</label>
+              <input type="file" id="input-import-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;" />
+              <label class="btn btn-secondary btn-sm" for="input-restore-json" style="margin:0;">Cargar .json</label>
+              <input type="file" id="input-restore-json" accept="application/json,.json" style="display:none;" />
             </div>
           </div>
-
-          <div class="backup-card">
-            <div class="backup-card-info">
-              <h3>Restaurar respaldo previo (.json)</h3>
-              <p>Recupera todos tus clientes, fotografías y pagos desde un archivo de respaldo descargado anteriormente.</p>
-            </div>
-            <label class="btn btn-secondary btn-sm" for="input-restore-json" style="margin:0;">Cargar respaldo</label>
-            <input type="file" id="input-restore-json" accept="application/json,.json" style="display:none;" />
-          </div>
-        </div>
-
-        <div class="drive-guide">
-          <h4>¿Cómo respaldar automáticamente en Google Drive?</h4>
-          <ol>
-            <li><strong>Opción automática (recomendada):</strong> Instala <em>Google Drive para escritorio</em> en tu PC, haz clic en <strong>Vincular Excel</strong> arriba y guarda el archivo dentro de tu carpeta de Google Drive. Cada cliente o pago nuevo actualizará el Excel en tu Drive al instante.</li>
-            <li><strong>Opción manual:</strong> Haz clic en <strong>Descargar Excel</strong> o <strong>Descargar respaldo</strong> y arrastra el archivo a <a href="https://drive.google.com" target="_blank" rel="noopener noreferrer" style="color:inherit;font-weight:600;">drive.google.com</a>.</li>
-          </ol>
         </div>
       </div>
       <div class="modal-footer">
@@ -846,8 +838,8 @@
           <hr style="border:none;border-top:1px solid var(--border-subtle);margin:20px 0 16px;" />
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div>
-              <strong style="font-size:0.86rem;">Reiniciar datos locales</strong>
-              <p class="field-hint">Borra todos los clientes y pagos o recarga datos de ejemplo.</p>
+              <strong style="font-size:0.86rem;">Reiniciar datos en Firebase</strong>
+              <p class="field-hint">Borra todos los clientes y pagos de tu cuenta o carga datos de ejemplo.</p>
             </div>
             <div style="display:flex;gap:8px;">
               <button type="button" class="btn btn-secondary btn-sm" id="btn-load-demo">Cargar ejemplos</button>
@@ -869,7 +861,7 @@
       <div class="modal-header">
         <div>
           <h2 id="modal-receipt-title">Comprobante de pago</h2>
-          <p>Imprímelo, guárdalo en PDF/imagen o cópialo para enviarlo por WhatsApp.</p>
+          <p>Envía la confirmación al cliente por WhatsApp, imprímelo o descárgalo como imagen.</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="modal-receipt" aria-label="Cerrar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -881,8 +873,12 @@
       <div class="modal-footer">
         <div class="receipt-modal-actions">
           <div class="receipt-modal-actions-left">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-receipt-text">Copiar texto</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-download-receipt-png">Descargar imagen</button>
+            <button type="button" class="btn btn-whatsapp btn-sm" id="btn-send-receipt-whatsapp">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+              <span>Enviar por WhatsApp</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-receipt-text">Copiar</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-download-receipt-png">Imagen</button>
           </div>
           <div style="display:flex;gap:8px;">
             <button type="button" class="btn btn-secondary btn-sm" data-close-modal="modal-receipt">Cerrar</button>
@@ -914,27 +910,96 @@
     </div>
   </div>
 
-  <!-- ======================== MODAL: EXCEL REQUERIDO PARA GUARDAR ======================== -->
-  <div class="modal-backdrop" id="modal-excel-required" style="z-index: 135;" role="dialog" aria-modal="true" aria-labelledby="excel-req-title">
-    <div class="modal-dialog" style="max-width: 480px;">
-      <div class="modal-header">
-        <div>
-          <h2 id="excel-req-title">Vincula tu archivo Excel (.xlsx)</h2>
-          <p id="excel-req-subtitle">No se generará ni guardará información hasta vincular un Excel.</p>
+  <!-- ======================== OVERLAY: ACCESO Y CONFIGURACIÓN FIREBASE (GYM 2) ======================== -->
+  <div class="cloud-auth-screen" id="cloud-auth-screen" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="cloud-auth-title">
+    <div class="cloud-auth-card">
+      <div class="cloud-auth-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />
+          </svg>
         </div>
-        <button type="button" class="modal-close" data-close-modal="modal-excel-required" aria-label="Cerrar">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+        <div>
+          <h2 id="cloud-auth-title">Gym Fernando · Nube Firebase</h2>
+          <p id="cloud-auth-subtitle">Accede a tus clientes, pagos y saldos desde cualquier dispositivo.</p>
+        </div>
       </div>
-      <div class="modal-body">
-        <p id="excel-req-body" style="font-size:0.89rem;color:var(--ink-secondary);line-height:1.55;">
-          Elige dónde guardar tu archivo <strong>.xlsx</strong> (por ejemplo en tu PC o dentro de tu carpeta de Google Drive). El vínculo quedará recordado aunque recargues la página y cada cambio actualizará el Excel automáticamente.
+
+      <!-- STEP 1: Firebase Config Setup (shown only if firebaseConfig is not set yet) -->
+      <div id="cloud-setup-pane" style="display: none;">
+        <p class="cloud-auth-note">
+          Pega aquí el bloque <code>firebaseConfig</code> de tu proyecto en <strong>Firebase Console</strong> (Configuración del proyecto → Tus apps → Web).
         </p>
+        <form id="form-firebase-config">
+          <div class="form-field full" style="margin-bottom: 12px;">
+            <label for="input-firebase-config">Configuración de Firebase (JSON o código JS)</label>
+            <textarea id="input-firebase-config" rows="7" placeholder='const firebaseConfig = {
+  apiKey: "AIzaSy...",
+  authDomain: "mi-gimnasio.firebaseapp.com",
+  projectId: "mi-gimnasio",
+  storageBucket: "mi-gimnasio.firebasestorage.app",
+  messagingSenderId: "123456789",
+  appId: "1:123456789:web:abcdef"
+};' required style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem;"></textarea>
+          </div>
+
+          <details class="cloud-guide-details">
+            <summary>¿Cómo crear tu proyecto gratis en Firebase? (4 pasos)</summary>
+            <ol>
+              <li>Entra a <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer">console.firebase.google.com</a> y crea un proyecto nuevo (plan gratuito <strong>Spark</strong>).</li>
+              <li>En <strong>Authentication → Sign-in method</strong> activa <strong>Correo electrónico / contraseña</strong>.</li>
+              <li>En <strong>Firestore Database</strong> haz clic en <strong>Crear base de datos</strong> y en la pestaña <strong>Reglas</strong> pega estas reglas de seguridad:
+                <div class="cloud-rules-box">
+                  <pre id="firebase-rules-preview"></pre>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-firestore-rules">Copiar reglas</button>
+                </div>
+              </li>
+              <li>En <strong>Configuración del proyecto → Tus apps → Web (&lt;/&gt;)</strong> registra una app web y pega aquí el objeto <code>firebaseConfig</code>.</li>
+            </ol>
+          </details>
+
+          <div class="cloud-auth-error" id="cloud-setup-error" style="display: none;"></div>
+
+          <div class="cloud-auth-actions">
+            <button type="button" class="btn btn-secondary" id="btn-cancel-firebase-config" style="display: none;">Volver</button>
+            <button type="submit" class="btn btn-primary" style="flex:1;">Guardar y conectar Firebase</button>
+          </div>
+        </form>
       </div>
-      <div class="modal-footer" style="flex-wrap:wrap;">
-        <button type="button" class="btn btn-secondary" data-close-modal="modal-excel-required">Cancelar</button>
-        <button type="button" class="btn btn-secondary" id="btn-req-link-existing">Abrir Excel existente</button>
-        <button type="button" class="btn btn-primary" id="btn-req-link-new">Crear y vincular Excel</button>
+
+      <!-- STEP 2: Login / Sign Up with Email & Password -->
+      <div id="cloud-login-pane" style="display: none;">
+        <div class="cloud-project-pill">
+          <span>Proyecto conectado: <strong id="cloud-project-id-badge">—</strong></span>
+          <button type="button" class="btn-link" id="btn-edit-firebase-config">Cambiar proyecto</button>
+        </div>
+
+        <div class="pay-mode-tabs" id="auth-mode-tabs" style="margin-bottom: 14px;">
+          <button type="button" class="pay-mode-tab active" data-auth-mode="login">Iniciar sesión</button>
+          <button type="button" class="pay-mode-tab" data-auth-mode="signup">Crear cuenta</button>
+        </div>
+
+        <form id="form-cloud-auth">
+          <div class="form-field full" style="margin-bottom: 12px;">
+            <label for="auth-email">Correo electrónico</label>
+            <input type="email" id="auth-email" required placeholder="tu-correo@ejemplo.com" autocomplete="email" />
+          </div>
+          <div class="form-field full" style="margin-bottom: 12px;">
+            <label for="auth-password">Contraseña</label>
+            <input type="password" id="auth-password" required minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="current-password" />
+          </div>
+
+          <div class="cloud-auth-error" id="cloud-auth-error" style="display: none;"></div>
+
+          <button type="submit" class="btn btn-primary" id="btn-cloud-auth-submit" style="width:100%;justify-content:center;padding:11px 16px;">
+            Iniciar sesión
+          </button>
+
+          <div class="cloud-auth-footer-links">
+            <button type="button" class="btn-link" id="btn-forgot-password">¿Olvidaste tu contraseña?</button>
+          </div>
+        </form>
+        <p class="cloud-auth-hint">Usa el <strong>mismo correo y contraseña</strong> en tu PC y en tu celular para ver la misma información en tiempo real.</p>
       </div>
     </div>
   </div>
@@ -942,13 +1007,20 @@
   <!-- Toast Container -->
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
 
-  <!-- Scripts (classic script tags so file:// double-click works 100% offline with zero CORS issues) -->
-  <script defer src="js/demo-photos.js?v=20261204b"></script>
-  <script defer src="js/demo-data.js?v=20261204b"></script>
-  <script defer src="js/xlsx.js?v=20261204b"></script>
-  <script defer src="js/db.js?v=20261204b"></script>
-  <script defer src="js/chart.js?v=20261204b"></script>
-  <script defer src="js/bg-orbs.js?v=20261204b"></script>
-  <script defer src="js/app.js?v=20261204b"></script>
+  <!-- Firebase v10 SDKs (official compat CDN — works with zero build step on GitHub Pages) -->
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <!-- App Scripts -->
+  <script defer src="js/demo-photos.js?v=20261204g2"></script>
+  <script defer src="js/demo-data.js?v=20261204g2"></script>
+  <script defer src="js/xlsx.js?v=20261204g2"></script>
+  <script defer src="js/db.js?v=20261204g2"></script>
+  <script defer src="js/firebase-config.js?v=20261204g2"></script>
+  <script defer src="js/firebase-db.js?v=20261204g2"></script>
+  <script defer src="js/chart.js?v=20261204g2"></script>
+  <script defer src="js/bg-orbs.js?v=20261204g2"></script>
+  <script defer src="js/app.js?v=20261204g2"></script>
 </body>
 </html>

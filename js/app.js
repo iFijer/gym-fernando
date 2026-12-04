@@ -210,9 +210,12 @@
   }
 
   // --------------------------------------------------------------------------
-  // Persistence & Mandatory Persistent Excel Auto-Sync
+  // Persistence & Firebase Cloud Real-Time Sync (GYM 2)
   // --------------------------------------------------------------------------
-  let pendingAfterLinkAction = null;
+  let authMode = 'login'; // 'login' | 'signup'
+  let pendingLocalMigration = null;
+  let migrationDismissed = false;
+  let authUnsub = null;
 
   function createEmptyState() {
     return {
@@ -232,123 +235,197 @@
     };
   }
 
-  function refreshExcelSyncUI(customSubtitle) {
-    const status = GymApp.DB.getLinkedStatus();
+  function refreshCloudSyncUI(customSubtitle) {
+    const status = GymApp.Cloud.getStatus();
     const pill = document.getElementById('sync-status-pill');
     const dot = document.getElementById('sync-dot');
     const titleEl = document.getElementById('sync-title');
     const subEl = document.getElementById('sync-subtitle');
 
-    const banner = document.getElementById('excel-gate-banner');
-    const bannerTitle = document.getElementById('excel-gate-title');
-    const bannerDesc = document.getElementById('excel-gate-desc');
-    const btnReconnect = document.getElementById('btn-banner-reconnect');
-    const btnNew = document.getElementById('btn-banner-link-new');
-    const btnExisting = document.getElementById('btn-banner-link-existing');
-
     if (status.isReady) {
-      if (pill) pill.classList.remove('clickable');
-      if (dot) dot.className = 'sync-dot linked';
-      if (titleEl) titleEl.textContent = `Excel: ${status.excelName}`;
-      if (subEl) subEl.textContent = customSubtitle || 'Auto-guardado activo';
-      if (banner) banner.style.display = 'none';
-    } else if (status.hasHandle) {
+      if (pill) pill.classList.add('clickable');
+      if (dot) dot.className = 'sync-dot';
+      if (titleEl) titleEl.textContent = 'Firebase en vivo';
+      if (subEl) subEl.textContent = customSubtitle || status.userEmail || 'Sincronizado';
+    } else if (status.configured) {
       if (pill) pill.classList.add('clickable');
       if (dot) dot.className = 'sync-dot warn';
-      if (titleEl) titleEl.textContent = status.excelName;
-      if (subEl) subEl.textContent = 'Clic para reactivar vínculo';
-      if (banner) {
-        banner.style.display = 'flex';
-        banner.classList.add('reconnect');
-        bannerTitle.textContent = `Excel vinculado: ${status.excelName}`;
-        bannerDesc.textContent = 'Haz clic en "Activar sincronización" para reanudar el guardado automático (tu archivo ya quedó recordado).';
-        btnReconnect.style.display = 'inline-flex';
-        btnNew.style.display = 'none';
-        btnExisting.style.display = 'inline-flex';
-        btnExisting.textContent = 'Cambiar archivo';
-      }
+      if (titleEl) titleEl.textContent = 'Sin sesión activa';
+      if (subEl) subEl.textContent = 'Clic para iniciar sesión';
     } else {
       if (pill) pill.classList.add('clickable');
       if (dot) dot.className = 'sync-dot missing';
-      if (titleEl) titleEl.textContent = 'Excel sin vincular';
-      if (subEl) subEl.textContent = 'Requerido para registrar';
-      if (banner) {
-        banner.style.display = 'flex';
-        banner.classList.remove('reconnect');
-        bannerTitle.textContent = 'Excel sin vincular';
-        bannerDesc.textContent = status.supported
-          ? 'Vincula un archivo .xlsx en tu PC o carpeta de Google Drive. No se generará ni guardará ningún registro hasta vincularlo.'
-          : 'Abre este sitio en Google Chrome o Microsoft Edge para vincular un archivo Excel (.xlsx) local.';
-        btnReconnect.style.display = 'none';
-        btnNew.style.display = status.supported ? 'inline-flex' : 'none';
-        btnExisting.style.display = status.supported ? 'inline-flex' : 'none';
-        btnExisting.textContent = 'Abrir Excel existente';
-      }
+      if (titleEl) titleEl.textContent = 'Configurar Firebase';
+      if (subEl) subEl.textContent = 'Conecta tu proyecto';
     }
 
     refreshBackupModalState();
   }
 
-  async function ensureExcelLinkedOrPrompt(afterLinkCallback) {
-    const status = GymApp.DB.getLinkedStatus();
-    if (status.isReady) return true;
+  function showCloudAuthScreen(pane) {
+    const screen = document.getElementById('cloud-auth-screen');
+    const setupPane = document.getElementById('cloud-setup-pane');
+    const loginPane = document.getElementById('cloud-login-pane');
+    const rulesPre = document.getElementById('firebase-rules-preview');
+    const cancelSetupBtn = document.getElementById('btn-cancel-firebase-config');
+    const setupErr = document.getElementById('cloud-setup-error');
+    const authErr = document.getElementById('cloud-auth-error');
 
-    if (!status.supported) {
-      showToast('Usa Google Chrome o Microsoft Edge para vincular un archivo Excel (.xlsx) y guardar cambios.', 'error');
-      return false;
+    if (!screen) return;
+    if (setupErr) setupErr.style.display = 'none';
+    if (authErr) authErr.style.display = 'none';
+    if (rulesPre && GymApp.FIRESTORE_RULES_SNIPPET) {
+      rulesPre.textContent = GymApp.FIRESTORE_RULES_SNIPPET;
     }
 
-    // If handle is already stored in IndexedDB from previous session, request 1-click permission directly!
-    if (status.hasHandle) {
-      try {
-        const granted = await GymApp.DB.requestLinkedExcelPermission();
-        if (granted) {
-          refreshExcelSyncUI('Auto-guardado reactivado');
-          showToast(`Excel sincronizado: ${GymApp.DB.getLinkedStatus().excelName}`);
-          return true;
-        }
-      } catch (err) {
-        refreshExcelSyncUI();
-        showToast(err.message || 'El archivo Excel vinculado no está disponible.', 'error');
+    const status = GymApp.Cloud.getStatus();
+    const targetPane = pane || (status.configured ? 'login' : 'setup');
+
+    if (targetPane === 'setup') {
+      setupPane.style.display = 'block';
+      loginPane.style.display = 'none';
+      const existingCfg = GymApp.Cloud.getConfig();
+      const inputEl = document.getElementById('input-firebase-config');
+      if (inputEl && existingCfg && !inputEl.value.trim()) {
+        inputEl.value = JSON.stringify(existingCfg, null, 2);
       }
+      if (cancelSetupBtn) {
+        cancelSetupBtn.style.display = status.configured ? 'inline-flex' : 'none';
+      }
+    } else {
+      setupPane.style.display = 'none';
+      loginPane.style.display = 'block';
+      const badge = document.getElementById('cloud-project-id-badge');
+      if (badge) badge.textContent = status.projectId || '—';
+      const editBtn = document.getElementById('btn-edit-firebase-config');
+      if (editBtn) editBtn.style.display = status.hardcoded ? 'none' : 'inline-block';
     }
 
-    pendingAfterLinkAction = typeof afterLinkCallback === 'function' ? afterLinkCallback : null;
-    openModal('modal-excel-required');
+    screen.style.display = 'flex';
+  }
+
+  function hideCloudAuthScreen() {
+    const screen = document.getElementById('cloud-auth-screen');
+    if (screen) screen.style.display = 'none';
+  }
+
+  async function ensureExcelLinkedOrPrompt() {
+    const status = GymApp.Cloud.getStatus();
+    if (status.isReady) return true;
+    showCloudAuthScreen(status.configured ? 'login' : 'setup');
+    showToast('Inicia sesión en Firebase para guardar cambios en la nube.', 'error');
     return false;
   }
 
-  async function persistState(silentAutoSync) {
-    const status = GymApp.DB.getLinkedStatus();
+  async function persistState(op) {
+    const status = GymApp.Cloud.getStatus();
     if (!status.isReady) {
-      refreshExcelSyncUI();
-      if (!silentAutoSync) {
-        showToast('Vincula un archivo Excel (.xlsx) antes de guardar cambios.', 'error');
-      }
+      refreshCloudSyncUI();
+      showCloudAuthScreen(status.configured ? 'login' : 'setup');
       return false;
     }
 
     try {
-      const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
-      await GymApp.DB.writeLinkedExcel(blob);
-      await GymApp.DB.saveState(state);
+      if (op && op.type === 'member' && op.data) {
+        await GymApp.Cloud.saveMember(op.data);
+      } else if (op && op.type === 'delete-member' && op.id) {
+        await GymApp.Cloud.deleteMember(op.id);
+      } else if (op && op.type === 'payment' && op.data) {
+        await GymApp.Cloud.savePayment(op.data);
+      } else if (op && op.type === 'delete-payment' && op.id) {
+        await GymApp.Cloud.deletePayment(op.id);
+      } else if (op && op.type === 'member-and-payment' && op.member && op.payment) {
+        await Promise.all([
+          GymApp.Cloud.saveMember(op.member),
+          GymApp.Cloud.savePayment(op.payment)
+        ]);
+      } else if (op && op.type === 'settings' && op.data) {
+        await GymApp.Cloud.saveSettings(op.data);
+      } else {
+        await GymApp.Cloud.replaceAllData(state);
+      }
+
       const now = new Date();
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      refreshExcelSyncUI(`Guardado hoy ${hhmm}`);
+      refreshCloudSyncUI(`Sincronizado ${hhmm}`);
       return true;
     } catch (err) {
-      if (err && err.message === 'FILE_NOT_FOUND') {
-        refreshExcelSyncUI();
-        showToast('El archivo Excel vinculado fue eliminado o movido. Vincula uno nuevo para continuar.', 'error');
-        openModal('modal-excel-required');
-      } else if (err && err.message === 'PERMISSION_REQUIRED') {
-        refreshExcelSyncUI();
-        showToast('Activa el permiso de sincronización del Excel para guardar.', 'error');
-      } else if (!silentAutoSync) {
-        showToast('No se pudo escribir en el archivo Excel vinculado.', 'error');
+      console.error('Firebase save error:', err);
+      const code = (err && err.code) || '';
+      if (code === 'permission-denied') {
+        showToast('Firebase rechazó la escritura (permission-denied). Revisa las Reglas de Firestore en tu proyecto.', 'error');
+      } else {
+        showToast((err && err.message) || 'No se pudo guardar en Firebase. Verifica tu conexión.', 'error');
       }
       return false;
     }
+  }
+
+  async function checkLocalMigrationOffer() {
+    const banner = document.getElementById('cloud-migration-banner');
+    if (!banner) return;
+    if (migrationDismissed || state.members.length > 0 || state.payments.length > 0) {
+      banner.style.display = 'none';
+      return;
+    }
+    try {
+      const localSaved = await GymApp.DB.loadState();
+      if (localSaved && !localSaved.isDemo && Array.isArray(localSaved.members) && localSaved.members.length > 0) {
+        pendingLocalMigration = localSaved;
+        document.getElementById('migration-banner-title').textContent =
+          `Se encontraron ${localSaved.members.length} clientes guardados localmente en este navegador`;
+        document.getElementById('migration-banner-desc').textContent =
+          `Incluye ${localSaved.members.length} clientes y ${(localSaved.payments || []).length} pagos de GYM 1. Súbelos a Firebase para verlos en todos tus dispositivos.`;
+        banner.style.display = 'flex';
+      } else {
+        banner.style.display = 'none';
+      }
+    } catch (_) {
+      banner.style.display = 'none';
+    }
+  }
+
+  function startCloudSession(user) {
+    if (!user) {
+      GymApp.Cloud.stopSubscriptions();
+      state = createEmptyState();
+      renderAll();
+      refreshCloudSyncUI();
+      showCloudAuthScreen('login');
+      return;
+    }
+
+    hideCloudAuthScreen();
+    refreshCloudSyncUI('Cargando datos...');
+
+    GymApp.Cloud.subscribeGymData(
+      user.uid,
+      (cloudData) => {
+        const base = createEmptyState();
+        state = {
+          version: 1,
+          isDemo: false,
+          settings: {
+            ...base.settings,
+            ...(cloudData.settings || {})
+          },
+          members: Array.isArray(cloudData.members) ? cloudData.members : [],
+          payments: Array.isArray(cloudData.payments) ? cloudData.payments : []
+        };
+        refreshCloudSyncUI(cloudData.fromCache ? 'Caché offline · En línea' : user.email);
+        renderAll();
+        checkLocalMigrationOffer();
+      },
+      (err) => {
+        console.error('Firestore listener error:', err);
+        const code = (err && err.code) || '';
+        if (code === 'permission-denied') {
+          showToast('Sin permiso en Firestore. Pega las reglas recomendadas en Firebase Console → Firestore → Reglas.', 'error');
+        } else {
+          showToast('Error al sincronizar con Firebase. Revisa tu conexión.', 'error');
+        }
+      }
+    );
   }
 
   // --------------------------------------------------------------------------
@@ -778,8 +855,8 @@
     global.open(url, '_blank', 'noopener,noreferrer');
 
     member.lastWhatsappReminder = todayISO();
-    if (GymApp.DB.getLinkedStatus().isReady) {
-      await persistState(true);
+    if (GymApp.Cloud.getStatus().isReady) {
+      await persistState({ type: 'member', data: member });
     }
     renderAvisos();
     showToast(`WhatsApp abierto para ${member.fullName} · Solo presiona Enviar.`);
@@ -1394,6 +1471,9 @@
       return;
     }
 
+    let initialPaymentRecord = null;
+    let savedMemberObj = null;
+
     if (id) {
       const existing = state.members.find((m) => m.id === id);
       if (existing) {
@@ -1408,6 +1488,7 @@
         existing.pendingBalance = Math.max(0, Number(document.getElementById('member-pending-balance').value) || 0);
         existing.notes = notes;
         existing.photo = ui.draftPhoto;
+        savedMemberObj = existing;
       }
       showToast(`Cliente actualizado: ${fullName}`);
     } else {
@@ -1433,11 +1514,12 @@
         notes
       };
       state.members.unshift(newMember);
+      savedMemberObj = newMember;
 
       if (recordInitial && initialPaid > 0) {
         const method = document.getElementById('member-initial-method').value || 'Efectivo';
         const planLabel = `${planObj.name} (${formatPlanDuration(planObj)})`;
-        state.payments.push({
+        initialPaymentRecord = {
           id: generateId('PAG'),
           memberId: newMember.id,
           memberName: newMember.fullName,
@@ -1450,7 +1532,8 @@
           concept: initialPending > 0 ? `Abono · ${planLabel}` : `Inscripción · ${planLabel}`,
           newExpirationDate: expirationDate,
           notes: initialPending > 0 ? `Queda saldo pendiente de ${formatCurrency(initialPending)}` : ''
-        });
+        };
+        state.payments.push(initialPaymentRecord);
       }
       showToast(
         initialPending > 0
@@ -1460,8 +1543,15 @@
     }
 
     closeModal('modal-member', true);
-    await persistState();
+    if (savedMemberObj && initialPaymentRecord) {
+      await persistState({ type: 'member-and-payment', member: savedMemberObj, payment: initialPaymentRecord });
+    } else if (savedMemberObj) {
+      await persistState({ type: 'member', data: savedMemberObj });
+    }
     renderAll();
+    if (initialPaymentRecord) {
+      openReceiptModal(initialPaymentRecord);
+    }
   }
 
   async function handleDeleteMember(memberId) {
@@ -1472,7 +1562,7 @@
     );
     if (!ok) return;
     state.members = state.members.filter((m) => m.id !== memberId);
-    await persistState();
+    await persistState({ type: 'delete-member', id: memberId });
     renderAll();
     showToast(`Cliente eliminado: ${member.fullName}`);
   }
@@ -1678,7 +1768,7 @@
       state.payments.push(paymentRecord);
 
       closeModal('modal-payment');
-      await persistState();
+      await persistState({ type: 'member-and-payment', member, payment: paymentRecord });
       renderAll();
       showToast(
         nextBalance === 0
@@ -1725,7 +1815,7 @@
     state.payments.push(paymentRecord);
 
     closeModal('modal-payment');
-    await persistState();
+    await persistState({ type: 'member-and-payment', member, payment: paymentRecord });
 
     // Animate row removal if paying from the Avisos tab
     const alertRow = document.querySelector(`.alert-row[data-alert-member-id="${CSS.escape(member.id)}"]`);
@@ -1838,11 +1928,24 @@
     openModal('modal-receipt');
   }
 
+  function findMemberForPayment(payment) {
+    if (!payment) return null;
+    if (payment.memberId) {
+      const byId = state.members.find((m) => m.id === payment.memberId);
+      if (byId) return byId;
+    }
+    if (payment.memberName) {
+      const lower = String(payment.memberName).trim().toLowerCase();
+      return state.members.find((m) => String(m.fullName || '').trim().toLowerCase() === lower) || null;
+    }
+    return null;
+  }
+
   function buildReceiptPlainText(payment) {
     const gymName = (state.settings && state.settings.gymName) || 'Gym Fernando';
     const bal = resolveReceiptBalance(payment);
     const lines = [
-      `*${gymName} — Comprobante de Pago*`,
+      `✅ *Confirmación de Pago — ${gymName}*`,
       `Folio: ${payment.id}`,
       `Fecha: ${formatDateHuman(payment.date)}`,
       `Cliente: ${payment.memberName}`,
@@ -1852,13 +1955,35 @@
       `Saldo pendiente: ${bal > 0 ? formatCurrency(bal) : '$0 (Al corriente)'}`
     ];
     if (payment.newExpirationDate) {
-      lines.push(`Vigencia hasta: ${formatDateHuman(payment.newExpirationDate)}`);
+      lines.push(`Vigencia hasta: *${formatDateHuman(payment.newExpirationDate)}*`);
     }
     if (payment.notes) {
       lines.push(`Nota: ${payment.notes}`);
     }
-    lines.push('', `¡Gracias por entrenar en ${gymName}!`);
+    lines.push('', `¡Gracias por tu pago y por entrenar en ${gymName}! 💪`);
     return lines.join('\n');
+  }
+
+  function sendReceiptByWhatsapp(payment) {
+    if (!payment) return;
+    const text = buildReceiptPlainText(payment);
+    const member = findMemberForPayment(payment);
+    const phone = normalizeWhatsappPhone(member ? member.phone : '');
+
+    if (!phone) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      showToast(
+        `${payment.memberName || 'Este cliente'} no tiene teléfono registrado. Copiamos el comprobante para que puedas pegarlo en WhatsApp.`,
+        'error'
+      );
+      return;
+    }
+
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+    global.open(url, '_blank', 'noopener,noreferrer');
+    showToast(`WhatsApp abierto con la confirmación de pago para ${payment.memberName} · Solo presiona Enviar.`);
   }
 
   function drawRoundedRect(ctx, x, y, w, h, r) {
@@ -2160,8 +2285,7 @@
     return name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Gym_Fernando';
   }
 
-  async function downloadExcelWorkbook() {
-    if (!(await ensureExcelLinkedOrPrompt())) return;
+  function downloadExcelWorkbook() {
     const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
     const filename = `${safeGymFilenamePrefix()}_${todayISO()}.xlsx`;
     triggerBlobDownload(blob, filename);
@@ -2171,7 +2295,7 @@
   function downloadFullJsonBackup() {
     const payload = {
       exportedAt: new Date().toISOString(),
-      app: 'GymFernandoLocal',
+      app: 'GymFernandoCloud',
       ...state
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -2181,131 +2305,50 @@
   }
 
   function refreshBackupModalState() {
-    const linked = GymApp.DB.getLinkedStatus();
-    const desc = document.getElementById('linked-file-desc');
-    const reconnectBtn = document.getElementById('btn-reconnect-excel-modal');
-    const unlinkBtn = document.getElementById('btn-unlink-files');
+    const status = GymApp.Cloud.getStatus();
+    const desc = document.getElementById('cloud-account-desc');
+    const signoutBtn = document.getElementById('btn-cloud-signout');
+    const configBtn = document.getElementById('btn-change-firebase-config');
     if (!desc) return;
 
-    if (linked.isReady) {
-      desc.innerHTML = `Archivo vinculado y activo: <strong>${escapeHtml(linked.excelName)}</strong>. El vínculo se recuerda aunque recargues la página y cada cambio actualiza este Excel automáticamente.`;
-      if (reconnectBtn) reconnectBtn.style.display = 'none';
-      if (unlinkBtn) unlinkBtn.style.display = 'inline-flex';
-    } else if (linked.hasHandle) {
-      desc.innerHTML = `Archivo recordado: <strong>${escapeHtml(linked.excelName)}</strong>. Haz clic en <strong>Activar permiso</strong> para reanudar la sincronización automática.`;
-      if (reconnectBtn) reconnectBtn.style.display = 'inline-flex';
-      if (unlinkBtn) unlinkBtn.style.display = 'inline-flex';
+    if (status.isReady) {
+      desc.innerHTML = `Conectado a <strong>${escapeHtml(status.projectId)}</strong> como <strong>${escapeHtml(status.userEmail)}</strong>. Todos tus cambios se sincronizan en tiempo real entre dispositivos.`;
+      if (signoutBtn) signoutBtn.style.display = 'inline-flex';
+      if (configBtn) configBtn.style.display = status.hardcoded ? 'none' : 'inline-flex';
+    } else if (status.configured) {
+      desc.innerHTML = `Proyecto configurado: <strong>${escapeHtml(status.projectId)}</strong>. Inicia sesión para sincronizar tus datos.`;
+      if (signoutBtn) signoutBtn.style.display = 'none';
+      if (configBtn) configBtn.style.display = status.hardcoded ? 'none' : 'inline-flex';
     } else {
-      desc.innerHTML = 'No hay ningún Excel vinculado. Crea un archivo <strong>.xlsx</strong> nuevo o abre uno existente (por ejemplo dentro de tu carpeta de <strong>Google Drive</strong>) para habilitar el registro.';
-      if (reconnectBtn) reconnectBtn.style.display = 'none';
-      if (unlinkBtn) unlinkBtn.style.display = 'none';
+      desc.innerHTML = 'Firebase aún no está configurado. Haz clic en <strong>Configurar Firebase</strong> para pegar las credenciales de tu proyecto.';
+      if (signoutBtn) signoutBtn.style.display = 'none';
+      if (configBtn) configBtn.style.display = 'inline-flex';
     }
   }
 
-  async function finalizeExcelLinkSuccess(filename) {
-    const blob = GymApp.XLSX.buildGymWorkbookBlob(state, { daysRemaining });
-    await GymApp.DB.writeLinkedExcel(blob);
-    await GymApp.DB.saveState(state);
-    refreshExcelSyncUI('Auto-guardado activo');
-    closeModal('modal-excel-required', true);
-    showToast(`Excel vinculado y sincronizado: ${filename}`);
-
-    if (pendingAfterLinkAction) {
-      const next = pendingAfterLinkAction;
-      pendingAfterLinkAction = null;
-      next();
-    }
-  }
-
-  async function handleLinkNewExcelFile() {
+  async function handleImportExcelToCloud(file) {
+    if (!file) return;
+    if (!(await ensureExcelLinkedOrPrompt())) return;
     try {
-      const suggested = `${safeGymFilenamePrefix()}_Registro.xlsx`;
-      const filename = await GymApp.DB.pickNewLinkedExcelFile(suggested);
-      if (filename) await finalizeExcelLinkSuccess(filename);
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      showToast(err.message || 'No se pudo vincular el archivo Excel.', 'error');
-    }
-  }
-
-  async function handleLinkExistingExcelFile() {
-    try {
-      const result = await GymApp.DB.pickExistingLinkedExcelFile();
-      if (!result) return;
-
-      // Read existing Excel data first so we never overwrite an existing file with an empty browser state
-      let importedCount = 0;
-      if (result.file && GymApp.XLSX && typeof GymApp.XLSX.parseGymWorkbookFile === 'function') {
-        try {
-          const parsed = await GymApp.XLSX.parseGymWorkbookFile(result.file);
-          if (parsed && (parsed.members.length > 0 || parsed.payments.length > 0)) {
-            const localHasData = state.members.length > 0 || state.payments.length > 0;
-            const shouldImport = !localHasData || global.confirm(
-              `El archivo "${result.name}" contiene ${parsed.members.length} clientes y ${parsed.payments.length} pagos.\n\n¿Deseas CARGAR los datos de ese Excel?\n(Aceptar = cargar datos del Excel · Cancelar = conservar los datos actuales del navegador y guardarlos en el Excel)`
-            );
-            if (shouldImport) {
-              state.members = parsed.members;
-              state.payments = parsed.payments;
-              state.isDemo = false;
-              await GymApp.DB.saveState(state);
-              renderAll();
-              importedCount = parsed.members.length;
-            }
-          }
-        } catch (_) {
-          // If it's a blank or non-Gym Excel file, continue linking cleanly
-        }
+      const parsed = await GymApp.XLSX.parseGymWorkbookFile(file);
+      if (!parsed || (parsed.members.length === 0 && parsed.payments.length === 0)) {
+        throw new Error('No se encontraron clientes ni pagos en ese archivo Excel.');
       }
+      const ok = global.confirm(
+        `¿Importar este Excel a tu nube de Firebase?\n\nContiene ${parsed.members.length} clientes y ${parsed.payments.length} pagos.\nEsto reemplazará los clientes y pagos actuales en Firebase.`
+      );
+      if (!ok) return;
 
-      if (result.isReady) {
-        await finalizeExcelLinkSuccess(result.name);
-        if (importedCount > 0) {
-          showToast(`Excel cargado y vinculado: ${importedCount} clientes importados de ${result.name}`);
-        }
-      } else {
-        // Opera / Chromium sometimes requires a fresh user click after showOpenFilePicker to grant readwrite
-        closeModal('modal-excel-required', true);
-        refreshExcelSyncUI();
-        if (result.permission === 'denied') {
-          showToast(
-            'Opera/tu navegador bloqueó la edición directa. Permite editar archivos en el candado de la barra o usa "Crear y vincular Excel" seleccionando el mismo archivo.',
-            'error'
-          );
-        } else {
-          showToast(
-            importedCount > 0
-              ? `Se cargaron ${importedCount} clientes de ${result.name}. Haz clic en "Activar sincronización" arriba para permitir guardar cambios.`
-              : `Excel seleccionado: ${result.name}. Haz clic en "Activar sincronización" arriba para otorgar permiso de escritura.`
-          );
-        }
-      }
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      showToast(err.message || 'No se pudo abrir el archivo Excel.', 'error');
-    }
-  }
+      state.members = parsed.members;
+      state.payments = parsed.payments;
+      state.isDemo = false;
 
-  async function handleReconnectExcelFile() {
-    try {
-      const ok = await GymApp.DB.requestLinkedExcelPermission();
-      if (ok) {
-        const status = GymApp.DB.getLinkedStatus();
-        await finalizeExcelLinkSuccess(status.excelName);
-      } else {
-        const status = GymApp.DB.getLinkedStatus();
-        refreshExcelSyncUI();
-        if (status.permission === 'denied') {
-          showToast(
-            'Permiso denegado por el navegador. Verifica que el Excel no esté abierto en otro programa o usa "Crear y vincular Excel" y reemplaza ese archivo.',
-            'error'
-          );
-        } else {
-          showToast('Acepta el permiso en el aviso de tu navegador para sincronizar el Excel.', 'error');
-        }
-      }
+      await persistState({ type: 'replace-all' });
+      closeModal('modal-backup');
+      renderAll();
+      showToast(`Importado a Firebase: ${state.members.length} clientes y ${state.payments.length} pagos.`);
     } catch (err) {
-      refreshExcelSyncUI();
-      showToast(err.message || 'No se pudo reactivar el Excel vinculado.', 'error');
+      showToast((err && err.message) || 'No se pudo leer el archivo Excel.', 'error');
     }
   }
 
@@ -2435,9 +2478,9 @@
     state.settings.plans = updatedPlans;
 
     closeModal('modal-settings');
-    await persistState();
+    await persistState({ type: 'settings', data: state.settings });
     renderAll();
-    showToast('Ajustes y precios de planes guardados.');
+    showToast('Ajustes y precios de planes guardados en Firebase.');
   }
 
   // --------------------------------------------------------------------------
@@ -2456,26 +2499,54 @@
     });
     document.getElementById('sidebar-overlay').addEventListener('click', closeMobileSidebar);
 
-    // Topbar & Sidebar actions (write actions require active Excel link)
+    // Topbar & Sidebar actions (require active Firebase session)
     document.getElementById('btn-new-member').addEventListener('click', async () => {
-      if (await ensureExcelLinkedOrPrompt(() => openMemberModal(null))) openMemberModal(null);
+      if (await ensureExcelLinkedOrPrompt()) openMemberModal(null);
     });
     document.getElementById('btn-empty-add-member').addEventListener('click', async () => {
-      if (await ensureExcelLinkedOrPrompt(() => openMemberModal(null))) openMemberModal(null);
+      if (await ensureExcelLinkedOrPrompt()) openMemberModal(null);
     });
     document.getElementById('sync-status-pill').addEventListener('click', () => {
-      const st = GymApp.DB.getLinkedStatus();
-      if (st.hasHandle && !st.isReady) {
-        handleReconnectExcelFile();
-      } else if (!st.hasHandle) {
-        openModal('modal-excel-required');
+      const st = GymApp.Cloud.getStatus();
+      if (st.isReady) {
+        refreshBackupModalState();
+        openModal('modal-backup');
+      } else {
+        showCloudAuthScreen(st.configured ? 'login' : 'setup');
       }
     });
-    document.getElementById('btn-banner-reconnect').addEventListener('click', handleReconnectExcelFile);
-    document.getElementById('btn-banner-link-new').addEventListener('click', handleLinkNewExcelFile);
-    document.getElementById('btn-banner-link-existing').addEventListener('click', handleLinkExistingExcelFile);
-    document.getElementById('btn-req-link-new').addEventListener('click', handleLinkNewExcelFile);
-    document.getElementById('btn-req-link-existing').addEventListener('click', handleLinkExistingExcelFile);
+
+    // Local GYM 1 -> Firebase migration banner buttons
+    document.getElementById('btn-migrate-local-to-cloud').addEventListener('click', async () => {
+      if (!pendingLocalMigration) return;
+      if (!(await ensureExcelLinkedOrPrompt())) return;
+      const btn = document.getElementById('btn-migrate-local-to-cloud');
+      btn.disabled = true;
+      btn.textContent = 'Subiendo...';
+      try {
+        state = {
+          ...createEmptyState(),
+          ...pendingLocalMigration,
+          isDemo: false
+        };
+        const ok = await persistState({ type: 'replace-all' });
+        if (ok) {
+          pendingLocalMigration = null;
+          migrationDismissed = true;
+          document.getElementById('cloud-migration-banner').style.display = 'none';
+          renderAll();
+          showToast(`¡Listo! Se subieron ${state.members.length} clientes y ${state.payments.length} pagos a Firebase.`);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Subir a Firebase';
+      }
+    });
+    document.getElementById('btn-dismiss-migration').addEventListener('click', () => {
+      migrationDismissed = true;
+      pendingLocalMigration = null;
+      document.getElementById('cloud-migration-banner').style.display = 'none';
+    });
 
     document.getElementById('btn-quick-backup').addEventListener('click', () => {
       refreshBackupModalState();
@@ -2671,17 +2742,20 @@
       const ok = global.confirm('¿Eliminar este registro de pago del historial de ingresos?');
       if (!ok) return;
       state.payments = state.payments.filter((p) => p.id !== payId);
-      await persistState();
+      await persistState({ type: 'delete-payment', id: payId });
       renderIngresos();
       showToast('Registro de pago eliminado.');
     });
 
-    // Receipt actions (open from detail modal, print/PDF, PNG download, copy text)
+    // Receipt actions (open from detail modal, send via WhatsApp, print/PDF, PNG download, copy text)
     document.getElementById('modal-detail-body').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-open-receipt]');
       if (!btn) return;
       closeModal('modal-detail');
       openReceiptModal(btn.dataset.openReceipt);
+    });
+    document.getElementById('btn-send-receipt-whatsapp').addEventListener('click', () => {
+      if (activeReceiptPayment) sendReceiptByWhatsapp(activeReceiptPayment);
     });
     document.getElementById('btn-print-receipt').addEventListener('click', () => {
       global.print();
@@ -2780,21 +2854,112 @@
     document.getElementById('pay-amount').addEventListener('input', updatePaymentPreview);
     document.getElementById('pay-date').addEventListener('change', updatePaymentPreview);
 
-    // Backup & Restore modal events
+    // Backup, Import & Firebase Account modal events
     document.getElementById('btn-download-xlsx').addEventListener('click', downloadExcelWorkbook);
     document.getElementById('btn-download-json').addEventListener('click', downloadFullJsonBackup);
-    document.getElementById('btn-reconnect-excel-modal').addEventListener('click', handleReconnectExcelFile);
-    document.getElementById('btn-link-excel').addEventListener('click', handleLinkNewExcelFile);
-    document.getElementById('btn-link-existing-excel').addEventListener('click', handleLinkExistingExcelFile);
-    document.getElementById('btn-unlink-files').addEventListener('click', async () => {
-      await GymApp.DB.unlinkFiles();
-      refreshExcelSyncUI();
-      showToast('Archivo Excel desvinculado. Vincula uno nuevo antes de registrar cambios.');
+    document.getElementById('btn-change-firebase-config').addEventListener('click', () => {
+      closeModal('modal-backup');
+      showCloudAuthScreen('setup');
+    });
+    document.getElementById('btn-cloud-signout').addEventListener('click', async () => {
+      const ok = global.confirm('¿Cerrar sesión de tu cuenta de Firebase en este dispositivo?');
+      if (!ok) return;
+      closeModal('modal-backup');
+      await GymApp.Cloud.signOut();
+      showToast('Sesión cerrada.');
+    });
+    document.getElementById('input-import-xlsx').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      handleImportExcelToCloud(file);
     });
     document.getElementById('input-restore-json').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
       handleRestoreJson(file);
+    });
+
+    // Firebase Setup & Auth Screen events
+    document.getElementById('btn-copy-firestore-rules').addEventListener('click', () => {
+      const text = GymApp.FIRESTORE_RULES_SNIPPET || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast('Reglas de Firestore copiadas al portapapeles.'))
+          .catch(() => showToast('Selecciona y copia las reglas manualmente.', 'error'));
+      }
+    });
+    document.getElementById('btn-edit-firebase-config').addEventListener('click', () => {
+      showCloudAuthScreen('setup');
+    });
+    document.getElementById('btn-cancel-firebase-config').addEventListener('click', () => {
+      const st = GymApp.Cloud.getStatus();
+      if (st.isReady) hideCloudAuthScreen();
+      else showCloudAuthScreen('login');
+    });
+    document.getElementById('form-firebase-config').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('cloud-setup-error');
+      errEl.style.display = 'none';
+      try {
+        const raw = document.getElementById('input-firebase-config').value;
+        const cfg = GymApp.Cloud.parseConfigInput(raw);
+        GymApp.Cloud.saveCustomConfig(cfg);
+        await connectFirebaseAndWatchAuth();
+        showToast(`Proyecto Firebase conectado: ${cfg.projectId}`);
+      } catch (err) {
+        errEl.textContent = (err && err.message) || 'Configuración inválida.';
+        errEl.style.display = 'block';
+      }
+    });
+    document.getElementById('auth-mode-tabs').addEventListener('click', (e) => {
+      const tab = e.target.closest('.pay-mode-tab[data-auth-mode]');
+      if (!tab) return;
+      authMode = tab.dataset.authMode;
+      document.querySelectorAll('#auth-mode-tabs .pay-mode-tab').forEach((t) =>
+        t.classList.toggle('active', t === tab)
+      );
+      document.getElementById('btn-cloud-auth-submit').textContent =
+        authMode === 'signup' ? 'Crear cuenta y entrar' : 'Iniciar sesión';
+      document.getElementById('cloud-auth-error').style.display = 'none';
+    });
+    document.getElementById('form-cloud-auth').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('cloud-auth-error');
+      const submitBtn = document.getElementById('btn-cloud-auth-submit');
+      errEl.style.display = 'none';
+      const email = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password').value;
+
+      submitBtn.disabled = true;
+      const prevLabel = submitBtn.textContent;
+      submitBtn.textContent = 'Conectando...';
+      try {
+        if (authMode === 'signup') {
+          await GymApp.Cloud.signUp(email, password);
+          showToast('¡Cuenta creada! Bienvenido a Gym Fernando en la nube.');
+        } else {
+          await GymApp.Cloud.signIn(email, password);
+          showToast('Sesión iniciada · Sincronizando datos...');
+        }
+      } catch (err) {
+        errEl.textContent = (err && err.message) || 'No se pudo iniciar sesión.';
+        errEl.style.display = 'block';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevLabel;
+      }
+    });
+    document.getElementById('btn-forgot-password').addEventListener('click', async () => {
+      const errEl = document.getElementById('cloud-auth-error');
+      errEl.style.display = 'none';
+      try {
+        const email = document.getElementById('auth-email').value.trim();
+        await GymApp.Cloud.resetPassword(email);
+        showToast(`Te enviamos un enlace para restablecer tu contraseña a ${email}.`);
+      } catch (err) {
+        errEl.textContent = (err && err.message) || 'Escribe tu correo primero.';
+        errEl.style.display = 'block';
+      }
     });
 
     // Settings modal events
@@ -2823,26 +2988,26 @@
     });
     document.getElementById('btn-load-demo').addEventListener('click', async () => {
       if (!(await ensureExcelLinkedOrPrompt())) return;
-      const ok = global.confirm('¿Cargar los datos de demostración? Esto reemplazará los datos actuales y actualizará tu Excel vinculado.');
+      const ok = global.confirm('¿Cargar los datos de demostración en tu cuenta de Firebase? Esto reemplazará los clientes y pagos actuales.');
       if (!ok) return;
       state = GymApp.createDemoState();
       ui.demoBannerDismissed = false;
       closeModal('modal-settings');
-      await persistState();
+      await persistState({ type: 'replace-all' });
       renderAll();
-      showToast('Datos de ejemplo cargados y guardados en Excel.');
+      showToast('Datos de ejemplo cargados y guardados en Firebase.');
     });
     document.getElementById('btn-wipe-all').addEventListener('click', async () => {
       if (!(await ensureExcelLinkedOrPrompt())) return;
-      const ok = global.confirm('¿Seguro que deseas borrar TODOS los clientes y pagos locales?\nTe recomendamos descargar un respaldo primero.');
+      const ok = global.confirm('¿Seguro que deseas borrar TODOS los clientes y pagos de tu cuenta de Firebase?\nTe recomendamos descargar un respaldo primero.');
       if (!ok) return;
       state.members = [];
       state.payments = [];
       state.isDemo = false;
       closeModal('modal-settings');
-      await persistState();
+      await persistState({ type: 'replace-all' });
       renderAll();
-      showToast('Todos los datos locales fueron borrados.');
+      showToast('Todos los datos en Firebase fueron borrados.');
     });
 
     // Unsaved-changes confirm dialog buttons
@@ -2881,22 +3046,28 @@
     });
   }
 
+  async function connectFirebaseAndWatchAuth() {
+    if (authUnsub) {
+      try { authUnsub(); } catch (_) {}
+      authUnsub = null;
+    }
+    const ok = await GymApp.Cloud.initFirebase();
+    if (!ok) {
+      refreshCloudSyncUI();
+      showCloudAuthScreen('setup');
+      return;
+    }
+    refreshCloudSyncUI('Verificando sesión...');
+    authUnsub = GymApp.Cloud.onAuthStateChanged((user) => {
+      startCloudSession(user);
+    });
+  }
+
   // --------------------------------------------------------------------------
   // Bootstrap
   // --------------------------------------------------------------------------
   async function init() {
-    // 1. Restore persisted Excel file handle from IndexedDB across reloads
-    await GymApp.DB.restoreLinkedExcelHandle();
-
-    // 2. Load saved data; if none exists (or only unlinked legacy demo data), stay completely empty
-    //    until an Excel file is linked (real user data with isDemo === false is always preserved).
-    const saved = await GymApp.DB.loadState();
-    const linkedStatus = GymApp.DB.getLinkedStatus();
-    if (saved && Array.isArray(saved.members) && !(saved.isDemo && !linkedStatus.hasHandle)) {
-      state = saved;
-    } else {
-      state = createEmptyState();
-    }
+    state = createEmptyState();
 
     ui.chart = new GymApp.MonthlyIncomeChart(
       document.getElementById('income-chart-canvas'),
@@ -2911,8 +3082,15 @@
     );
 
     bindEvents();
-    refreshExcelSyncUI();
     renderAll();
+
+    try {
+      await connectFirebaseAndWatchAuth();
+    } catch (err) {
+      refreshCloudSyncUI('Error de conexión');
+      showCloudAuthScreen('setup');
+      showToast((err && err.message) || 'No se pudo inicializar Firebase.', 'error');
+    }
   }
 
   if (document.readyState === 'loading') {
