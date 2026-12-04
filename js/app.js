@@ -2230,8 +2230,55 @@
 
   async function handleLinkExistingExcelFile() {
     try {
-      const filename = await GymApp.DB.pickExistingLinkedExcelFile();
-      if (filename) await finalizeExcelLinkSuccess(filename);
+      const result = await GymApp.DB.pickExistingLinkedExcelFile();
+      if (!result) return;
+
+      // Read existing Excel data first so we never overwrite an existing file with an empty browser state
+      let importedCount = 0;
+      if (result.file && GymApp.XLSX && typeof GymApp.XLSX.parseGymWorkbookFile === 'function') {
+        try {
+          const parsed = await GymApp.XLSX.parseGymWorkbookFile(result.file);
+          if (parsed && (parsed.members.length > 0 || parsed.payments.length > 0)) {
+            const localHasData = state.members.length > 0 || state.payments.length > 0;
+            const shouldImport = !localHasData || global.confirm(
+              `El archivo "${result.name}" contiene ${parsed.members.length} clientes y ${parsed.payments.length} pagos.\n\n¿Deseas CARGAR los datos de ese Excel?\n(Aceptar = cargar datos del Excel · Cancelar = conservar los datos actuales del navegador y guardarlos en el Excel)`
+            );
+            if (shouldImport) {
+              state.members = parsed.members;
+              state.payments = parsed.payments;
+              state.isDemo = false;
+              await GymApp.DB.saveState(state);
+              renderAll();
+              importedCount = parsed.members.length;
+            }
+          }
+        } catch (_) {
+          // If it's a blank or non-Gym Excel file, continue linking cleanly
+        }
+      }
+
+      if (result.isReady) {
+        await finalizeExcelLinkSuccess(result.name);
+        if (importedCount > 0) {
+          showToast(`Excel cargado y vinculado: ${importedCount} clientes importados de ${result.name}`);
+        }
+      } else {
+        // Opera / Chromium sometimes requires a fresh user click after showOpenFilePicker to grant readwrite
+        closeModal('modal-excel-required', true);
+        refreshExcelSyncUI();
+        if (result.permission === 'denied') {
+          showToast(
+            'Opera/tu navegador bloqueó la edición directa. Permite editar archivos en el candado de la barra o usa "Crear y vincular Excel" seleccionando el mismo archivo.',
+            'error'
+          );
+        } else {
+          showToast(
+            importedCount > 0
+              ? `Se cargaron ${importedCount} clientes de ${result.name}. Haz clic en "Activar sincronización" arriba para permitir guardar cambios.`
+              : `Excel seleccionado: ${result.name}. Haz clic en "Activar sincronización" arriba para otorgar permiso de escritura.`
+          );
+        }
+      }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       showToast(err.message || 'No se pudo abrir el archivo Excel.', 'error');
@@ -2245,7 +2292,16 @@
         const status = GymApp.DB.getLinkedStatus();
         await finalizeExcelLinkSuccess(status.excelName);
       } else {
-        showToast('Debes aceptar el permiso en tu navegador para sincronizar el Excel.', 'error');
+        const status = GymApp.DB.getLinkedStatus();
+        refreshExcelSyncUI();
+        if (status.permission === 'denied') {
+          showToast(
+            'Permiso denegado por el navegador. Verifica que el Excel no esté abierto en otro programa o usa "Crear y vincular Excel" y reemplaza ese archivo.',
+            'error'
+          );
+        } else {
+          showToast('Acepta el permiso en el aviso de tu navegador para sincronizar el Excel.', 'error');
+        }
       }
     } catch (err) {
       refreshExcelSyncUI();

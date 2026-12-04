@@ -480,8 +480,272 @@
     });
   }
 
+  // --------------------------------------------------------------------------
+  // Pure JS OpenXML (.xlsx) Reader — Imports Clientes & Pagos from existing Excel
+  // Supports STORE (method 0) and DEFLATE (method 8 via DecompressionStream)
+  // --------------------------------------------------------------------------
+  async function inflateRawBytes(compressed) {
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error('Este navegador no soporta descompresión de Excel.');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(compressed);
+    writer.close();
+    const reader = ds.readable.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.length;
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      out.set(c, offset);
+      offset += c.length;
+    }
+    return out;
+  }
+
+  async function readZipEntries(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    const view = new DataView(arrayBuffer);
+    const decoder = new TextDecoder('utf-8');
+
+    // Locate End of Central Directory (EOCD) scanning backwards
+    let eocdOffset = -1;
+    const minOff = Math.max(0, bytes.length - 65557);
+    for (let i = bytes.length - 22; i >= minOff; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset < 0) return new Map();
+
+    const totalEntries = view.getUint16(eocdOffset + 10, true);
+    let cdOffset = view.getUint32(eocdOffset + 16, true);
+    const files = new Map();
+
+    for (let i = 0; i < totalEntries; i++) {
+      if (cdOffset + 46 > bytes.length || view.getUint32(cdOffset, true) !== 0x02014b50) break;
+      const method = view.getUint16(cdOffset + 10, true);
+      const compSize = view.getUint32(cdOffset + 20, true);
+      const nameLen = view.getUint16(cdOffset + 28, true);
+      const extraLen = view.getUint16(cdOffset + 30, true);
+      const commentLen = view.getUint16(cdOffset + 32, true);
+      const localOffset = view.getUint32(cdOffset + 42, true);
+      const name = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+      cdOffset += 46 + nameLen + extraLen + commentLen;
+
+      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
+      const lNameLen = view.getUint16(localOffset + 26, true);
+      const lExtraLen = view.getUint16(localOffset + 28, true);
+      const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+      const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
+
+      if (method === 0) {
+        files.set(name, rawSlice);
+      } else if (method === 8) {
+        try {
+          files.set(name, await inflateRawBytes(rawSlice));
+        } catch (_) {
+          // Skip unsupported/corrupted entry
+        }
+      }
+    }
+    return files;
+  }
+
+  function colLettersToIndex(letters) {
+    let idx = 0;
+    for (let i = 0; i < letters.length; i++) {
+      idx = idx * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return idx - 1;
+  }
+
+  function normalizeHeaderKey(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function excelValueToISODate(val) {
+    if (val === null || val === undefined || val === '') return '';
+    const s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const num = Number(s);
+    if (!Number.isNaN(num) && num > 20000 && num < 80000) {
+      // Excel serial date (days since 1899-12-30)
+      const ms = Math.round((num - 25569) * 86400000);
+      const d = new Date(ms);
+      if (!Number.isNaN(d.getTime())) {
+        const y = d.getUTCFullYear();
+        const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(d.getUTCDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+    }
+    return s;
+  }
+
+  function parseWorksheetXml(xmlText, sharedStrings) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlText, 'application/xml');
+    const rowEls = Array.from(doc.getElementsByTagName('row'));
+    const rows = [];
+
+    for (const rowEl of rowEls) {
+      const cells = Array.from(rowEl.getElementsByTagName('c'));
+      const rowArr = [];
+      for (const c of cells) {
+        const ref = c.getAttribute('r') || '';
+        const match = /^([A-Z]+)\d+$/i.exec(ref);
+        const colIdx = match ? colLettersToIndex(match[1].toUpperCase()) : rowArr.length;
+        const t = c.getAttribute('t') || '';
+        let val = '';
+
+        if (t === 'inlineStr') {
+          const tNodes = c.getElementsByTagName('t');
+          val = Array.from(tNodes).map((n) => n.textContent || '').join('');
+        } else if (t === 's') {
+          const vNode = c.getElementsByTagName('v')[0];
+          const sIdx = vNode ? parseInt(vNode.textContent || '-1', 10) : -1;
+          val = sIdx >= 0 && sIdx < sharedStrings.length ? sharedStrings[sIdx] : '';
+        } else {
+          const vNode = c.getElementsByTagName('v')[0];
+          val = vNode ? (vNode.textContent || '') : '';
+        }
+        rowArr[colIdx] = val;
+      }
+      rows.push(rowArr);
+    }
+    return rows;
+  }
+
+  async function parseGymWorkbookFile(file) {
+    if (!file || typeof file.arrayBuffer !== 'function') return null;
+    const buf = await file.arrayBuffer();
+    if (!buf || buf.byteLength < 22) return null;
+
+    const entries = await readZipEntries(buf);
+    if (!entries || entries.size === 0) return null;
+
+    const decoder = new TextDecoder('utf-8');
+
+    // Shared strings (if saved by Microsoft Excel / LibreOffice)
+    const sharedStrings = [];
+    if (entries.has('xl/sharedStrings.xml')) {
+      const ssXml = decoder.decode(entries.get('xl/sharedStrings.xml'));
+      const ssDoc = new DOMParser().parseFromString(ssXml, 'application/xml');
+      const siEls = Array.from(ssDoc.getElementsByTagName('si'));
+      for (const si of siEls) {
+        const tEls = Array.from(si.getElementsByTagName('t'));
+        sharedStrings.push(tEls.map((n) => n.textContent || '').join(''));
+      }
+    }
+
+    // Parse Sheet 1 (Clientes)
+    const members = [];
+    if (entries.has('xl/worksheets/sheet1.xml')) {
+      const rows = parseWorksheetXml(decoder.decode(entries.get('xl/worksheets/sheet1.xml')), sharedStrings);
+      if (rows.length > 1) {
+        const headers = rows[0].map(normalizeHeaderKey);
+        const colOf = (...candidates) => headers.findIndex((h) => candidates.includes(h));
+        const iId = colOf('id');
+        const iName = colOf('nombre completo', 'nombre', 'cliente');
+        const iAge = colOf('edad');
+        const iBirth = colOf('fecha de cumpleanos', 'cumpleanos');
+        const iPhone = colOf('telefono');
+        const iPlan = colOf('plan', 'membresia');
+        const iJoin = colOf('fecha inscripcion', 'inscripcion');
+        const iExp = colOf('fecha vencimiento', 'vencimiento');
+        const iFee = colOf('mensualidad', 'monto', 'tarifa');
+        const iBal = colOf('saldo pendiente', 'saldo', 'adeudo');
+        const iNotes = colOf('notas');
+
+        if (iName >= 0) {
+          for (let r = 1; r < rows.length; r++) {
+            const row = rows[r] || [];
+            const fullName = String(row[iName] || '').trim();
+            if (!fullName) continue;
+            const id = (iId >= 0 && String(row[iId] || '').trim()) || `CLI-IMP${r}`;
+            const planName = iPlan >= 0 ? String(row[iPlan] || '').trim() : 'Mensualidad';
+            members.push({
+              id,
+              fullName,
+              age: iAge >= 0 ? (parseInt(row[iAge], 10) || 0) : 0,
+              birthDate: iBirth >= 0 ? excelValueToISODate(row[iBirth]) : '',
+              phone: iPhone >= 0 ? String(row[iPhone] || '').trim() : '',
+              planName: planName || 'Mensualidad',
+              photo: '',
+              joinDate: iJoin >= 0 ? excelValueToISODate(row[iJoin]) : '',
+              expirationDate: iExp >= 0 ? excelValueToISODate(row[iExp]) : '',
+              monthlyFee: iFee >= 0 ? (Number(row[iFee]) || 0) : 650,
+              pendingBalance: iBal >= 0 ? Math.max(0, Number(row[iBal]) || 0) : 0,
+              notes: iNotes >= 0 ? String(row[iNotes] || '').trim() : ''
+            });
+          }
+        }
+      }
+    }
+
+    // Parse Sheet 2 (Pagos)
+    const payments = [];
+    if (entries.has('xl/worksheets/sheet2.xml')) {
+      const rows = parseWorksheetXml(decoder.decode(entries.get('xl/worksheets/sheet2.xml')), sharedStrings);
+      if (rows.length > 1) {
+        const headers = rows[0].map(normalizeHeaderKey);
+        const colOf = (...candidates) => headers.findIndex((h) => candidates.includes(h));
+        const iId = colOf('id pago', 'id');
+        const iDate = colOf('fecha de pago', 'fecha');
+        const iClient = colOf('cliente', 'nombre completo');
+        const iConcept = colOf('concepto');
+        const iMonths = colOf('meses');
+        const iMethod = colOf('metodo');
+        const iAmount = colOf('monto');
+        const iNewExp = colOf('nuevo vencimiento');
+        const iNotes = colOf('notas');
+
+        if (iClient >= 0 && iAmount >= 0) {
+          const memberIdByName = new Map(members.map((m) => [m.fullName.toLowerCase(), m.id]));
+          for (let r = 1; r < rows.length; r++) {
+            const row = rows[r] || [];
+            const idVal = iId >= 0 ? String(row[iId] || '').trim() : '';
+            if (idVal.toUpperCase() === 'TOTAL') continue;
+            const memberName = String(row[iClient] || '').trim();
+            const date = iDate >= 0 ? excelValueToISODate(row[iDate]) : '';
+            if (!memberName || !date) continue;
+            payments.push({
+              id: idVal || `PAG-IMP${r}`,
+              memberId: memberIdByName.get(memberName.toLowerCase()) || '',
+              memberName,
+              date,
+              concept: iConcept >= 0 ? (String(row[iConcept] || '').trim() || 'Mensualidad') : 'Mensualidad',
+              months: iMonths >= 0 ? (Number(row[iMonths]) || 1) : 1,
+              method: iMethod >= 0 ? (String(row[iMethod] || '').trim() || 'Efectivo') : 'Efectivo',
+              amount: Number(row[iAmount]) || 0,
+              newExpirationDate: iNewExp >= 0 ? excelValueToISODate(row[iNewExp]) : '',
+              notes: iNotes >= 0 ? String(row[iNotes] || '').trim() : ''
+            });
+          }
+        }
+      }
+    }
+
+    return { members, payments };
+  }
+
   GymApp.XLSX = {
     createWorkbookBytes,
-    buildGymWorkbookBlob
+    buildGymWorkbookBlob,
+    parseGymWorkbookFile
   };
 })(window);

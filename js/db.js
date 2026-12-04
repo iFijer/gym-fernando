@@ -193,7 +193,8 @@
 
   async function pickExistingLinkedExcelFile() {
     if (!supportsOpenFilePicker()) {
-      return pickNewLinkedExcelFile();
+      const name = await pickNewLinkedExcelFile();
+      return name ? { name, permission: 'granted', isReady: true, file: null } : null;
     }
     const [handle] = await global.showOpenFilePicker({
       multiple: false,
@@ -208,22 +209,49 @@
     });
     if (!handle) return null;
 
-    let perm = await handle.queryPermission({ mode: 'readwrite' });
-    if (perm !== 'granted') {
-      perm = await handle.requestPermission({ mode: 'readwrite' });
+    // Always read the existing file first (read permission is granted by showOpenFilePicker)
+    let file = null;
+    try {
+      file = await handle.getFile();
+    } catch (_) {
+      file = null;
     }
-    if (perm !== 'granted') {
-      throw new Error('Se necesita permiso de escritura para actualizar el Excel automáticamente.');
+
+    // Try requesting readwrite immediately; in Opera/Chromium, if the user spent >5s in the
+    // OS dialog, user activation may expire and requestPermission may return 'prompt' or throw
+    // SecurityError. Keep the handle anyway so 1 click on "Activar sincronización" activates it!
+    let perm = 'prompt';
+    try {
+      perm = (await handle.queryPermission({ mode: 'readwrite' })) || 'prompt';
+      if (perm !== 'granted') {
+        perm = (await handle.requestPermission({ mode: 'readwrite' })) || 'prompt';
+      }
+    } catch (_) {
+      perm = 'prompt';
     }
 
     linkedExcelHandle = handle;
-    excelPermission = 'granted';
+    excelPermission = perm;
     try {
       await idbSet(EXCEL_HANDLE_KEY, handle);
     } catch (_) {
       // Ignore IDB serialization error
     }
-    return handle.name;
+    return {
+      name: handle.name,
+      permission: excelPermission,
+      isReady: excelPermission === 'granted',
+      file
+    };
+  }
+
+  async function readLinkedExcelFile() {
+    if (!linkedExcelHandle) return null;
+    try {
+      return await linkedExcelHandle.getFile();
+    } catch (_) {
+      return null;
+    }
   }
 
   async function writeLinkedExcel(blob) {
@@ -276,6 +304,7 @@
     pickLinkedExcelFile: pickNewLinkedExcelFile,
     pickNewLinkedExcelFile,
     pickExistingLinkedExcelFile,
+    readLinkedExcelFile,
     writeLinkedExcel,
     getLinkedStatus,
     unlinkFiles
