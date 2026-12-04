@@ -956,14 +956,25 @@ img {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   padding-top: 2px;
+}
+
+.member-card-actions .btn-sm {
+  padding: 6px 10px;
+}
+
+.member-card-actions .btn-icon {
+  width: 31px;
+  height: 31px;
+  padding: 0;
 }
 
 .member-card-actions-right {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 /* Data Tables */
@@ -1113,6 +1124,61 @@ img {
   font-size: 0.74rem;
   font-weight: 400;
   color: var(--ink-muted);
+}
+
+.alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-whatsapp {
+  background: #16A34A;
+  color: #FFFFFF;
+  border: 1px solid #15803D;
+  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.22);
+}
+
+.btn-whatsapp:hover {
+  background: #15803D;
+  border-color: #166534;
+  color: #FFFFFF;
+}
+
+.btn-whatsapp-soft {
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #86EFAC;
+}
+
+.btn-whatsapp-soft:hover {
+  background: #BBF7D0;
+  border-color: #4ADE80;
+  color: #14532D;
+}
+
+.btn-whatsapp.no-phone {
+  background: var(--bg-surface-subtle);
+  color: var(--ink-muted);
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+
+.badge-reminded {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #15803D;
+  background: #DCFCE7;
+  border: 1px solid #BBF7D0;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  align-self: flex-start;
+  margin-top: 2px;
+  white-space: nowrap;
 }
 
 /* Revenue / Charts View */

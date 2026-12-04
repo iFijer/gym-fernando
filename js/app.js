@@ -224,6 +224,7 @@
         defaultMonthlyFee: 650,
         alertDays: 7,
         currencySymbol: '$',
+        whatsappCountryCode: '52',
         plans: DEFAULT_PLANS.map((p) => ({ ...p }))
       },
       members: [],
@@ -666,9 +667,16 @@
             ` : ''}
 
             <div class="member-card-actions">
-              <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">
-                Registrar pago
-              </button>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">
+                  Registrar pago
+                </button>
+                ${(status.key === 'expiring' || status.key === 'expired') ? `
+                  <button type="button" class="btn btn-whatsapp-soft btn-icon ${member.phone ? '' : 'no-phone'}" data-action="whatsapp-remind" data-id="${escapeHtml(member.id)}" title="${member.phone ? 'Enviar recordatorio de pago por WhatsApp' : 'Agrega un teléfono para enviar WhatsApp'}" aria-label="Recordatorio por WhatsApp a ${escapeHtml(member.fullName)}">
+                    ${WHATSAPP_ICON_SVG}
+                  </button>
+                ` : ''}
+              </div>
               <div class="member-card-actions-right">
                 <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">Ver ficha</button>
                 <button type="button" class="btn btn-ghost btn-icon" data-action="edit" data-id="${escapeHtml(member.id)}" title="Editar cliente" aria-label="Editar ${escapeHtml(member.fullName)}">
@@ -707,6 +715,7 @@
           </td>
           <td class="num">
             <div style="display:inline-flex;gap:6px;">
+              ${(status.key === 'expiring' || status.key === 'expired') ? `<button type="button" class="btn btn-whatsapp-soft btn-sm" data-action="whatsapp-remind" data-id="${escapeHtml(member.id)}" title="Enviar recordatorio de pago por WhatsApp">WhatsApp</button>` : ''}
               ${balance > 0 ? `<button type="button" class="btn btn-warn btn-sm" data-action="pay-balance" data-id="${escapeHtml(member.id)}">Abonar</button>` : ''}
               <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">Pagar</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">Ficha</button>
@@ -720,12 +729,70 @@
   }
 
   // --------------------------------------------------------------------------
+  // WhatsApp Payment Reminder Helper (Expiring / Overdue Members)
+  // --------------------------------------------------------------------------
+  const WHATSAPP_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
+
+  function normalizeWhatsappPhone(rawPhone) {
+    const digits = String(rawPhone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    const cc = String((state && state.settings && state.settings.whatsappCountryCode) || '52').replace(/\D/g, '') || '52';
+    // Standard 10-digit local number -> prepend country code automatically
+    if (digits.length === 10) return `${cc}${digits}`;
+    return digits;
+  }
+
+  function buildPaymentReminderMessage(member, status) {
+    const firstName = String(member.fullName || '').trim().split(/\s+/)[0] || member.fullName || 'cliente';
+    const gymName = (state && state.settings && state.settings.gymName) || 'Gym Fernando';
+    const plan = resolveMemberPlan(member);
+    const expHuman = formatDateHuman(member.expirationDate);
+    const feeVal = Number(member.monthlyFee) || Number(plan.price) || 0;
+    const balance = Math.max(0, Number(member.pendingBalance) || 0);
+    const balanceNote = balance > 0 ? ` Además tienes un saldo pendiente de ${formatCurrency(balance)}.` : '';
+
+    if (status.days > 0) {
+      const whenText = status.days === 1 ? 'mañana' : `en ${status.days} días`;
+      return `Hola ${firstName}, te saludamos de *${gymName}*. Te recordamos que tu membresía (${plan.name}) vence ${whenText} (${expHuman}). El monto de renovación es de *${formatCurrency(feeVal)}*.${balanceNote} ¡Te esperamos en recepción para pasar a pagar y seguir entrenando!`;
+    }
+    if (status.days === 0) {
+      return `Hola ${firstName}, te saludamos de *${gymName}*. Te recordamos que tu membresía (${plan.name}) vence *hoy* (${expHuman}). El monto de renovación es de *${formatCurrency(feeVal)}*.${balanceNote} ¡Te esperamos en recepción para pasar a pagar!`;
+    }
+    return `Hola ${firstName}, te saludamos de *${gymName}*. Te recordamos que tu membresía (${plan.name}) venció el ${expHuman}. El monto de renovación es de *${formatCurrency(feeVal)}*.${balanceNote} ¡Te esperamos en recepción para pasar a pagar y continuar entrenando!`;
+  }
+
+  async function openWhatsappPaymentReminder(memberId) {
+    const member = state.members.find((m) => m.id === memberId);
+    if (!member) return;
+
+    const phone = normalizeWhatsappPhone(member.phone);
+    if (!phone) {
+      showToast(`${member.fullName} no tiene teléfono registrado. Edita su ficha para agregarlo.`, 'error');
+      return;
+    }
+
+    const status = getMemberStatus(member);
+    const msg = buildPaymentReminderMessage(member, status);
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+
+    global.open(url, '_blank', 'noopener,noreferrer');
+
+    member.lastWhatsappReminder = todayISO();
+    if (GymApp.DB.getLinkedStatus().isReady) {
+      await persistState(true);
+    }
+    renderAvisos();
+    showToast(`WhatsApp abierto para ${member.fullName} · Solo presiona Enviar.`);
+  }
+
+  // --------------------------------------------------------------------------
   // View 2: Avisos (<= 7 días o vencidos)
   // --------------------------------------------------------------------------
   function renderAvisos() {
     const threshold = getAlertThreshold();
     const listEl = document.getElementById('alerts-list');
     const emptyEl = document.getElementById('alerts-empty');
+    const today = todayISO();
 
     const alertMembers = state.members
       .map((m) => ({ member: m, status: getMemberStatus(m) }))
@@ -746,6 +813,13 @@
     emptyEl.style.display = 'none';
     listEl.innerHTML = alertMembers.map(({ member, status }) => {
       const balance = Math.max(0, Number(member.pendingBalance) || 0);
+      const hasPhone = Boolean(normalizeWhatsappPhone(member.phone));
+      const remindedToday = member.lastWhatsappReminder === today;
+      const remindedLabel = remindedToday
+        ? '✓ Avisado hoy'
+        : member.lastWhatsappReminder
+          ? `✓ Avisado ${formatDateHuman(member.lastWhatsappReminder)}`
+          : '';
       return `
       <div class="alert-row" data-alert-member-id="${escapeHtml(member.id)}">
         ${renderAvatarHtml(member)}
@@ -753,19 +827,24 @@
           <div class="member-name">${escapeHtml(member.fullName)}</div>
           <div class="member-meta">
             <span>${escapeHtml(member.age)} años</span>
-            ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : ''}
+            ${member.phone ? `<span class="member-meta-sep">·</span><span>${escapeHtml(member.phone)}</span>` : '<span class="member-meta-sep">·</span><span style="color:var(--ink-muted);">Sin teléfono</span>'}
             ${balance > 0 ? `<span class="badge badge-danger" style="margin-left:4px;">Debe ${formatCurrency(balance)}</span>` : ''}
           </div>
         </div>
         <div class="alert-countdown">
           <span class="badge ${status.badgeClass}" style="align-self:flex-start;">${escapeHtml(status.label)}</span>
           <span class="meter-date">Vencimiento: ${formatDateHuman(member.expirationDate)}</span>
+          ${remindedLabel ? `<span class="badge-reminded">${escapeHtml(remindedLabel)}</span>` : ''}
         </div>
         <div class="alert-fee">
           ${formatCurrency(member.monthlyFee)}
           <span>mensualidad</span>
         </div>
         <div class="alert-actions">
+          <button type="button" class="btn btn-whatsapp ${hasPhone ? '' : 'no-phone'}" data-action="whatsapp-remind" data-id="${escapeHtml(member.id)}" title="${hasPhone ? 'Abrir WhatsApp con recordatorio de pago' : 'Agrega un teléfono en la ficha del cliente'}">
+            ${WHATSAPP_ICON_SVG}
+            <span>WhatsApp</span>
+          </button>
           <button type="button" class="btn btn-success" data-action="pay-alert" data-id="${escapeHtml(member.id)}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
             <span>Registrar pago</span>
@@ -2254,6 +2333,8 @@
     document.getElementById('set-default-fee').value = state.settings.defaultMonthlyFee || 650;
     document.getElementById('set-alert-days').value = state.settings.alertDays || 7;
     document.getElementById('set-currency').value = state.settings.currencySymbol || '$';
+    const waInput = document.getElementById('set-whatsapp-country');
+    if (waInput) waInput.value = state.settings.whatsappCountryCode || '52';
     const fileInput = document.getElementById('set-gym-logo-file');
     if (fileInput) fileInput.value = '';
     updateSettingsLogoPreview(state.settings.gymLogo || '');
@@ -2283,6 +2364,8 @@
     state.settings.defaultMonthlyFee = defaultFeeInput;
     state.settings.alertDays = Math.max(1, Math.min(30, parseInt(document.getElementById('set-alert-days').value, 10) || 7));
     state.settings.currencySymbol = document.getElementById('set-currency').value.trim() || '$';
+    const waInput = document.getElementById('set-whatsapp-country');
+    state.settings.whatsappCountryCode = ((waInput && waInput.value) || '52').replace(/\D/g, '') || '52';
 
     const updatedPlans = getPlans().map((p) => {
       const inp = document.querySelector(`[data-plan-price="${CSS.escape(p.id)}"]`);
@@ -2425,6 +2508,8 @@
       const id = btn.dataset.id;
       if (action === 'pay' || action === 'pay-alert') {
         if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(id, 'renewal'))) openPaymentModal(id, 'renewal');
+      } else if (action === 'whatsapp-remind') {
+        openWhatsappPaymentReminder(id);
       } else if (action === 'pay-balance') {
         if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(id, 'balance'))) openPaymentModal(id, 'balance');
       } else if (action === 'edit') {

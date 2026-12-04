@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%231D63DC'/%3E%3Cpath d='M9 14v8m3-10v12m12-12v12m3-10v8M12 18h12' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles/index.css?v=20261203d" />
+  <link rel="stylesheet" href="styles/index.css?v=20261204a" />
 </head>
 <body>
   <canvas id="bg-orbs-canvas" aria-hidden="true"></canvas>
@@ -280,7 +280,7 @@
           <div class="alerts-header-card">
             <div>
               <h2 class="panel-title">Clientes próximos a vencer (7 días o menos)</h2>
-              <p class="panel-subtitle">Cuando un cliente realice su pago, haz clic en <strong>Registrar pago</strong> para renovar su mensualidad y quitarlo automáticamente de este listado.</p>
+              <p class="panel-subtitle">Envía un recordatorio de pago por <strong>WhatsApp</strong> en un clic, o haz clic en <strong>Registrar pago</strong> para renovar su membresía y quitarlo de este listado.</p>
             </div>
             <div class="alerts-summary-nums">
               <div class="alert-stat">
@@ -829,6 +829,11 @@
               <label for="set-currency">Símbolo de moneda</label>
               <input type="text" id="set-currency" maxlength="4" required />
             </div>
+            <div class="form-field">
+              <label for="set-whatsapp-country">Lada / país WhatsApp</label>
+              <input type="text" id="set-whatsapp-country" maxlength="5" placeholder="Ej. 52" />
+              <span class="field-hint">Se agrega automáticamente a teléfonos de 10 dígitos (México: 52).</span>
+            </div>
           </div>
 
           <hr style="border:none;border-top:1px solid var(--border-subtle);margin:18px 0 14px;" />
@@ -938,12 +943,12 @@
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
 
   <!-- Scripts (classic script tags so file:// double-click works 100% offline with zero CORS issues) -->
-  <script defer src="js/demo-photos.js?v=20261203c"></script>
-  <script defer src="js/demo-data.js?v=20261203c"></script>
-  <script defer src="js/xlsx.js?v=20261203c"></script>
-  <script defer src="js/db.js?v=20261203c"></script>
-  <script defer src="js/chart.js?v=20261203c"></script>
-  <script defer src="js/bg-orbs.js?v=20261203c"></script>
-  <script defer src="js/app.js?v=20261203c"></script>
+  <script defer src="js/demo-photos.js?v=20261204a"></script>
+  <script defer src="js/demo-data.js?v=20261204a"></script>
+  <script defer src="js/xlsx.js?v=20261204a"></script>
+  <script defer src="js/db.js?v=20261204a"></script>
+  <script defer src="js/chart.js?v=20261204a"></script>
+  <script defer src="js/bg-orbs.js?v=20261204a"></script>
+  <script defer src="js/app.js?v=20261204a"></script>
 </body>
 </html>
