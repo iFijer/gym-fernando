@@ -13,16 +13,15 @@
 
   const GymApp = (global.GymApp = global.GymApp || {});
 
-  // Reemplaza null por tu objeto firebaseConfig cuando tengas tu proyecto listo:
-  // GymApp.FIREBASE_CONFIG = {
-  //   apiKey: "TU_API_KEY",
-  //   authDomain: "tu-proyecto.firebaseapp.com",
-  //   projectId: "tu-proyecto",
-  //   storageBucket: "tu-proyecto.firebasestorage.app",
-  //   messagingSenderId: "1234567890",
-  //   appId: "1:1234567890:web:abcdef123456"
-  // };
-  GymApp.FIREBASE_CONFIG = null;
+  GymApp.FIREBASE_CONFIG = {
+    apiKey: "AIzaSyD8SzeSqiO22ZtTf83gBytaOJtG9IcSuvs",
+    authDomain: "gym-fernando-4e4f7.firebaseapp.com",
+    projectId: "gym-fernando-4e4f7",
+    storageBucket: "gym-fernando-4e4f7.firebasestorage.app",
+    messagingSenderId: "909310275942",
+    appId: "1:909310275942:web:99bc7aec90c26d7b2698a7",
+    measurementId: "G-9NMZX7D5XJ"
+  };
 
   GymApp.FIRESTORE_RULES_SNIPPET = `rules_version = '2';
 service cloud.firestore {
