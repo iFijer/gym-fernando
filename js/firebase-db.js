@@ -1,7 +1,5 @@
 /* ==========================================================================
-   Gym Fernando (GYM 2) — Firebase Authentication & Cloud Firestore Real-Time DB
-   Sincroniza clientes, pagos, saldos y ajustes en tiempo real entre todos tus
-   dispositivos (PC, laptop, tablet y celular) usando Firebase Auth + Firestore.
+   Gym Fernando — Firebase Authentication & Cloud Firestore Real-Time DB
    ========================================================================== */
 
 (function (global) {
@@ -9,150 +7,39 @@
 
   const GymApp = (global.GymApp = global.GymApp || {});
 
-  const CONFIG_STORAGE_KEY = 'gym_fernando_firebase_config_v1';
-
   let appInstance = null;
   let authInstance = null;
   let dbInstance = null;
-  let activeConfig = null;
   let currentUser = null;
   let activeUnsubs = [];
 
-  function isValidConfig(cfg) {
-    return Boolean(
-      cfg &&
-      typeof cfg === 'object' &&
-      typeof cfg.apiKey === 'string' && cfg.apiKey.trim().length > 5 &&
-      typeof cfg.projectId === 'string' && cfg.projectId.trim().length > 1
-    );
-  }
-
-  /**
-   * Accepts either pure JSON or the JS snippet copied straight from Firebase Console:
-   *   const firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "..." };
-   */
-  function parseConfigInput(rawText) {
-    const text = String(rawText || '').trim();
-    if (!text) throw new Error('Pega la configuración de Firebase para continuar.');
-
-    // Extract object literal between first { and last }
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-    if (start === -1 || end === -1 || end <= start) {
-      throw new Error('No se encontró un objeto de configuración válido ({ apiKey, projectId, ... }).');
-    }
-    const objBody = text.slice(start, end + 1);
-
-    // Try standard JSON first
-    try {
-      const parsed = JSON.parse(objBody);
-      if (isValidConfig(parsed)) return sanitizeConfig(parsed);
-    } catch (_) {
-      // Fallback: parse Firebase JS snippet keys safely via regex (no eval!)
-    }
-
-    const keys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'measurementId'];
-    const extracted = {};
-    keys.forEach((k) => {
-      const re = new RegExp(`["']?${k}["']?\\s*:\\s*["']([^"']+)["']`);
-      const m = re.exec(objBody);
-      if (m && m[1]) extracted[k] = m[1].trim();
-    });
-
-    if (!isValidConfig(extracted)) {
-      throw new Error('Faltan campos obligatorios (apiKey y projectId). Copia el bloque firebaseConfig completo desde Firebase Console.');
-    }
-    return sanitizeConfig(extracted);
-  }
-
-  function sanitizeConfig(cfg) {
-    const clean = {
-      apiKey: String(cfg.apiKey || '').trim(),
-      authDomain: String(cfg.authDomain || `${String(cfg.projectId || '').trim()}.firebaseapp.com`).trim(),
-      projectId: String(cfg.projectId || '').trim()
-    };
-    if (cfg.storageBucket) clean.storageBucket = String(cfg.storageBucket).trim();
-    if (cfg.messagingSenderId) clean.messagingSenderId = String(cfg.messagingSenderId).trim();
-    if (cfg.appId) clean.appId = String(cfg.appId).trim();
-    return clean;
-  }
-
   function getConfig() {
-    if (isValidConfig(GymApp.FIREBASE_CONFIG)) {
-      return sanitizeConfig(GymApp.FIREBASE_CONFIG);
-    }
-    try {
-      const raw = global.localStorage.getItem(CONFIG_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (isValidConfig(parsed)) return sanitizeConfig(parsed);
-      }
-    } catch (_) {
-      // Ignore storage error
-    }
-    return null;
-  }
-
-  function isHardcodedConfig() {
-    return isValidConfig(GymApp.FIREBASE_CONFIG);
-  }
-
-  function saveCustomConfig(cfg) {
-    const clean = sanitizeConfig(cfg);
-    if (!isValidConfig(clean)) {
-      throw new Error('Configuración de Firebase inválida.');
-    }
-    global.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(clean));
-    return clean;
-  }
-
-  function clearCustomConfig() {
-    try {
-      global.localStorage.removeItem(CONFIG_STORAGE_KEY);
-    } catch (_) {
-      // Ignore
-    }
+    const cfg = GymApp.FIREBASE_CONFIG;
+    if (!cfg || !cfg.apiKey || !cfg.projectId) return null;
+    return cfg;
   }
 
   function hasSdkLoaded() {
     return Boolean(global.firebase && typeof global.firebase.initializeApp === 'function');
   }
 
-  async function initFirebase(overrideConfig) {
-    const cfg = overrideConfig ? sanitizeConfig(overrideConfig) : getConfig();
-    if (!isValidConfig(cfg)) return false;
+  async function initFirebase() {
+    const cfg = getConfig();
+    if (!cfg) return false;
     if (!hasSdkLoaded()) {
-      throw new Error('No se pudo cargar el SDK de Firebase. Verifica tu conexión a internet y recarga la página.');
+      throw new Error('No se pudo conectar al servidor. Verifica tu conexión a internet y recarga la página.');
     }
 
-    // Reinitialize cleanly if project changed
-    if (appInstance && activeConfig && activeConfig.projectId === cfg.projectId && activeConfig.apiKey === cfg.apiKey) {
-      return true;
-    }
-
-    stopSubscriptions();
-
-    if (global.firebase.apps && global.firebase.apps.length > 0) {
-      const existing = global.firebase.apps.find((a) => a.name === 'gym-fernando-cloud');
-      if (existing) {
-        try {
-          await existing.delete();
-        } catch (_) {
-          // Ignore delete failure
-        }
-      }
-    }
+    if (appInstance) return true;
 
     appInstance = global.firebase.initializeApp(cfg, 'gym-fernando-cloud');
     authInstance = appInstance.auth();
     dbInstance = appInstance.firestore();
-    activeConfig = cfg;
 
-    // Enable offline cache so app keeps working smoothly even during brief Wi-Fi drops
     try {
       await dbInstance.enablePersistence({ synchronizeTabs: true });
     } catch (_) {
-      // Persistence may fail in private mode or older browsers; Firestore still works online
+      // Persistence optional in private mode
     }
 
     return true;
@@ -160,25 +47,17 @@
 
   function mapAuthError(err) {
     const code = (err && err.code) || '';
-    if (code === 'auth/invalid-email') return 'El correo electrónico no es válido.';
+    if (code === 'auth/invalid-email') return 'El usuario (correo) no es válido.';
     if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
-      return 'Correo o contraseña incorrectos.';
-    }
-    if (code === 'auth/email-already-in-use') return 'Ese correo ya está registrado. Usa "Iniciar sesión".';
-    if (code === 'auth/weak-password') return 'La contraseña debe tener al menos 6 caracteres.';
-    if (code === 'auth/operation-not-allowed') {
-      return 'Activa el proveedor "Correo electrónico / contraseña" en Firebase Console -> Authentication -> Sign-in method.';
+      return 'Usuario o contraseña incorrectos.';
     }
     if (code === 'auth/network-request-failed') return 'Sin conexión a internet. Verifica tu red e intenta de nuevo.';
     if (code === 'auth/too-many-requests') return 'Demasiados intentos. Espera un momento e intenta de nuevo.';
-    if (code === 'auth/api-key-not-valid.-please-pass-a-valid-api-key.' || code === 'auth/invalid-api-key') {
-      return 'La apiKey de Firebase no es válida. Revisa tu configuración de Firebase.';
-    }
-    return (err && err.message) || 'Error de autenticación con Firebase.';
+    return (err && err.message) || 'No se pudo iniciar sesión.';
   }
 
   async function signIn(email, password) {
-    if (!authInstance) throw new Error('Firebase no está inicializado.');
+    if (!authInstance) throw new Error('Conexión no inicializada.');
     try {
       const cred = await authInstance.signInWithEmailAndPassword(email.trim(), password);
       currentUser = cred.user;
@@ -188,20 +67,9 @@
     }
   }
 
-  async function signUp(email, password) {
-    if (!authInstance) throw new Error('Firebase no está inicializado.');
-    try {
-      const cred = await authInstance.createUserWithEmailAndPassword(email.trim(), password);
-      currentUser = cred.user;
-      return currentUser;
-    } catch (err) {
-      throw new Error(mapAuthError(err));
-    }
-  }
-
   async function resetPassword(email) {
-    if (!authInstance) throw new Error('Firebase no está inicializado.');
-    if (!email || !email.trim()) throw new Error('Escribe tu correo electrónico primero.');
+    if (!authInstance) throw new Error('Conexión no inicializada.');
+    if (!email || !email.trim()) throw new Error('Escribe tu usuario (correo) primero.');
     try {
       await authInstance.sendPasswordResetEmail(email.trim());
       return true;
@@ -245,10 +113,6 @@
     return gymDocRef(uid).collection('payments');
   }
 
-  /**
-   * Real-time listener on gyms/{uid} (settings), /members, and /payments.
-   * Fires onUpdate once all 3 initial snapshots arrive and on every subsequent change.
-   */
   function subscribeGymData(uid, onUpdate, onError) {
     stopSubscriptions();
     if (!dbInstance || !uid) return () => {};
@@ -320,7 +184,7 @@
   }
 
   async function saveSettings(settings) {
-    if (!dbInstance || !currentUser) throw new Error('Inicia sesión en Firebase para guardar.');
+    if (!dbInstance || !currentUser) throw new Error('Inicia sesión para guardar.');
     await gymDocRef(currentUser.uid).set(
       {
         settings: cleanForFirestore(settings),
@@ -331,24 +195,24 @@
   }
 
   async function saveMember(member) {
-    if (!dbInstance || !currentUser) throw new Error('Inicia sesión en Firebase para guardar.');
+    if (!dbInstance || !currentUser) throw new Error('Inicia sesión para guardar.');
     const clean = cleanForFirestore(member);
     await membersColRef(currentUser.uid).doc(clean.id).set(clean);
   }
 
   async function deleteMember(memberId) {
-    if (!dbInstance || !currentUser) throw new Error('Inicia sesión en Firebase para eliminar.');
+    if (!dbInstance || !currentUser) throw new Error('Inicia sesión para eliminar.');
     await membersColRef(currentUser.uid).doc(memberId).delete();
   }
 
   async function savePayment(payment) {
-    if (!dbInstance || !currentUser) throw new Error('Inicia sesión en Firebase para guardar.');
+    if (!dbInstance || !currentUser) throw new Error('Inicia sesión para guardar.');
     const clean = cleanForFirestore(payment);
     await paymentsColRef(currentUser.uid).doc(clean.id).set(clean);
   }
 
   async function deletePayment(paymentId) {
-    if (!dbInstance || !currentUser) throw new Error('Inicia sesión en Firebase para eliminar.');
+    if (!dbInstance || !currentUser) throw new Error('Inicia sesión para eliminar.');
     await paymentsColRef(currentUser.uid).doc(paymentId).delete();
   }
 
@@ -365,15 +229,11 @@
     }
   }
 
-  /**
-   * Replaces all Firestore gym data (used for JSON restore, demo load, wipe, or GYM1 migration).
-   */
   async function replaceAllData(nextState) {
-    if (!dbInstance || !currentUser) throw new Error('Inicia sesión en Firebase para sincronizar.');
+    if (!dbInstance || !currentUser) throw new Error('Inicia sesión para sincronizar.');
     const uid = currentUser.uid;
     const ops = [];
 
-    // 1. Settings
     ops.push({
       type: 'set',
       ref: gymDocRef(uid),
@@ -385,7 +245,6 @@
       options: { merge: true }
     });
 
-    // 2. Diff & replace members
     const existingMembers = await membersColRef(uid).get();
     const nextMemberIds = new Set((nextState.members || []).map((m) => m.id));
     existingMembers.forEach((doc) => {
@@ -398,7 +257,6 @@
       ops.push({ type: 'set', ref: membersColRef(uid).doc(clean.id), data: clean });
     });
 
-    // 3. Diff & replace payments
     const existingPayments = await paymentsColRef(uid).get();
     const nextPaymentIds = new Set((nextState.payments || []).map((p) => p.id));
     existingPayments.forEach((doc) => {
@@ -415,28 +273,20 @@
   }
 
   function getStatus() {
-    const cfg = activeConfig || getConfig();
     return {
-      configured: Boolean(cfg),
-      hardcoded: isHardcodedConfig(),
-      projectId: cfg ? cfg.projectId : null,
+      configured: Boolean(getConfig()),
       authenticated: Boolean(currentUser),
       userEmail: currentUser ? currentUser.email : null,
       uid: currentUser ? currentUser.uid : null,
-      isReady: Boolean(cfg && currentUser && dbInstance)
+      isReady: Boolean(currentUser && dbInstance)
     };
   }
 
   GymApp.Cloud = {
     getConfig,
-    isHardcodedConfig,
-    parseConfigInput,
-    saveCustomConfig,
-    clearCustomConfig,
     hasSdkLoaded,
     initFirebase,
     signIn,
-    signUp,
     resetPassword,
     signOut,
     onAuthStateChanged,

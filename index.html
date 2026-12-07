@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%231D63DC'/%3E%3Cpath d='M9 14v8m3-10v12m12-12v12m3-10v8M12 18h12' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles/index.css?v=20261204g2" />
+  <link rel="stylesheet" href="styles/index.css?v=20261207b" />
 </head>
 <body>
   <canvas id="bg-orbs-canvas" aria-hidden="true"></canvas>
@@ -26,7 +26,7 @@
         </div>
         <div class="brand-info">
           <div class="brand-name" id="sidebar-gym-name">Gym Fernando</div>
-          <div class="brand-sub">Sincronizado en la nube · GYM 2</div>
+          <div class="brand-sub">Panel administrador</div>
         </div>
       </div>
 
@@ -78,11 +78,11 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="sync-pill clickable" id="sync-status-pill" title="Estado de conexión con Firebase">
+        <div class="sync-pill clickable" id="sync-status-pill" title="Cuenta y sincronización">
           <span class="sync-dot" id="sync-dot"></span>
           <div class="sync-text">
-            <strong id="sync-title">Conectando Firebase...</strong>
-            <span id="sync-subtitle">Sincronización en la nube</span>
+            <strong id="sync-title">Conectando...</strong>
+            <span id="sync-subtitle">Sincronización en línea</span>
           </div>
         </div>
 
@@ -92,7 +92,7 @@
             <polyline points="7 10 12 15 17 10" />
             <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
-          <span>Nube y Respaldo</span>
+          <span>Excel y Respaldo</span>
         </button>
 
         <button type="button" class="nav-item" id="btn-open-settings">
@@ -712,13 +712,12 @@
     </div>
   </div>
 
-  <!-- ======================== MODAL: NUBE FIREBASE, EXCEL Y RESPALDO ======================== -->
   <div class="modal-backdrop" id="modal-backup" role="dialog" aria-modal="true" aria-labelledby="modal-backup-title">
     <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <div>
-          <h2 id="modal-backup-title">Nube Firebase, Excel y Respaldo</h2>
-          <p>Tus datos se sincronizan en tiempo real con Firebase para verlos en cualquier dispositivo. También puedes exportar a Excel o respaldo JSON.</p>
+          <h2 id="modal-backup-title">Cuenta, Excel y Respaldo</h2>
+          <p>Administra tu sesión y exporta o importa información en Excel y formato de respaldo.</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="modal-backup" aria-label="Cerrar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -728,13 +727,10 @@
         <div class="backup-options">
           <div class="backup-card" style="border-color: #93C5FD; background: #F5FAFF;">
             <div class="backup-card-info">
-              <h3>Conexión en la nube (Firebase)</h3>
-              <p id="cloud-account-desc">Conectado a Firebase Cloud Firestore.</p>
+              <h3>Sesión activa</h3>
+              <p id="cloud-account-desc">Sincronización en línea activa.</p>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-change-firebase-config">Configurar Firebase</button>
-              <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-cloud-signout">Cerrar sesión</button>
-            </div>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-cloud-signout">Cerrar sesión</button>
           </div>
 
           <div class="backup-card">
@@ -755,8 +751,8 @@
 
           <div class="backup-card">
             <div class="backup-card-info">
-              <h3>Importar respaldo (.json) o Excel (.xlsx) a Firebase</h3>
-              <p>Sube clientes y pagos desde un respaldo <strong>.json</strong> o un archivo <strong>.xlsx</strong> de GYM 1 directamente a tu nube de Firebase.</p>
+              <h3>Importar respaldo (.json) o Excel (.xlsx)</h3>
+              <p>Carga clientes y pagos desde un respaldo <strong>.json</strong> o un archivo <strong>.xlsx</strong> directamente a tu cuenta.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <label class="btn btn-secondary btn-sm" for="input-import-xlsx" style="margin:0;">Importar Excel</label>
@@ -910,117 +906,58 @@
     </div>
   </div>
 
-  <!-- ======================== OVERLAY: ACCESO Y CONFIGURACIÓN FIREBASE (GYM 2) ======================== -->
   <div class="cloud-auth-screen" id="cloud-auth-screen" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="cloud-auth-title">
     <div class="cloud-auth-card">
-      <div class="cloud-auth-brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <div class="cloud-auth-header">
+        <div class="cloud-auth-logo" id="login-brand-mark" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
             <path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11" />
           </svg>
         </div>
-        <div>
-          <h2 id="cloud-auth-title">Gym Fernando · Nube Firebase</h2>
-          <p id="cloud-auth-subtitle">Accede a tus clientes, pagos y saldos desde cualquier dispositivo.</p>
-        </div>
+        <h2 id="cloud-auth-title">Gym Fernando</h2>
+        <p class="cloud-auth-subtitle">Acceso al panel administrador del gimnasio.</p>
       </div>
 
-      <!-- STEP 1: Firebase Config Setup (shown only if firebaseConfig is not set yet) -->
-      <div id="cloud-setup-pane" style="display: none;">
-        <p class="cloud-auth-note">
-          Pega aquí el bloque <code>firebaseConfig</code> de tu proyecto en <strong>Firebase Console</strong> (Configuración del proyecto → Tus apps → Web).
-        </p>
-        <form id="form-firebase-config">
-          <div class="form-field full" style="margin-bottom: 12px;">
-            <label for="input-firebase-config">Configuración de Firebase (JSON o código JS)</label>
-            <textarea id="input-firebase-config" rows="7" placeholder='const firebaseConfig = {
-  apiKey: "AIzaSy...",
-  authDomain: "mi-gimnasio.firebaseapp.com",
-  projectId: "mi-gimnasio",
-  storageBucket: "mi-gimnasio.firebasestorage.app",
-  messagingSenderId: "123456789",
-  appId: "1:123456789:web:abcdef"
-};' required style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem;"></textarea>
-          </div>
+      <h3 class="cloud-auth-section-title">Iniciar Sesión</h3>
 
-          <details class="cloud-guide-details">
-            <summary>¿Cómo crear tu proyecto gratis en Firebase? (4 pasos)</summary>
-            <ol>
-              <li>Entra a <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer">console.firebase.google.com</a> y crea un proyecto nuevo (plan gratuito <strong>Spark</strong>).</li>
-              <li>En <strong>Authentication → Sign-in method</strong> activa <strong>Correo electrónico / contraseña</strong>.</li>
-              <li>En <strong>Firestore Database</strong> haz clic en <strong>Crear base de datos</strong> y en la pestaña <strong>Reglas</strong> pega estas reglas de seguridad:
-                <div class="cloud-rules-box">
-                  <pre id="firebase-rules-preview"></pre>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-firestore-rules">Copiar reglas</button>
-                </div>
-              </li>
-              <li>En <strong>Configuración del proyecto → Tus apps → Web (&lt;/&gt;)</strong> registra una app web y pega aquí el objeto <code>firebaseConfig</code>.</li>
-            </ol>
-          </details>
-
-          <div class="cloud-auth-error" id="cloud-setup-error" style="display: none;"></div>
-
-          <div class="cloud-auth-actions">
-            <button type="button" class="btn btn-secondary" id="btn-cancel-firebase-config" style="display: none;">Volver</button>
-            <button type="submit" class="btn btn-primary" style="flex:1;">Guardar y conectar Firebase</button>
-          </div>
-        </form>
-      </div>
-
-      <!-- STEP 2: Login / Sign Up with Email & Password -->
-      <div id="cloud-login-pane" style="display: none;">
-        <div class="cloud-project-pill">
-          <span>Proyecto conectado: <strong id="cloud-project-id-badge">—</strong></span>
-          <button type="button" class="btn-link" id="btn-edit-firebase-config">Cambiar proyecto</button>
+      <form id="form-cloud-auth">
+        <div class="form-field full" style="margin-bottom: 14px;">
+          <label for="auth-email">Usuario</label>
+          <input type="email" id="auth-email" required placeholder="Ingresa tu usuario" autocomplete="username" />
+        </div>
+        <div class="form-field full" style="margin-bottom: 16px;">
+          <label for="auth-password">Contraseña</label>
+          <input type="password" id="auth-password" required minlength="6" placeholder="Ingresa tu contraseña" autocomplete="current-password" />
         </div>
 
-        <div class="pay-mode-tabs" id="auth-mode-tabs" style="margin-bottom: 14px;">
-          <button type="button" class="pay-mode-tab active" data-auth-mode="login">Iniciar sesión</button>
-          <button type="button" class="pay-mode-tab" data-auth-mode="signup">Crear cuenta</button>
+        <div class="cloud-auth-error" id="cloud-auth-error" style="display: none;"></div>
+
+        <button type="submit" class="btn btn-primary cloud-auth-submit" id="btn-cloud-auth-submit">
+          INGRESAR
+        </button>
+
+        <div class="cloud-auth-footer-links">
+          <button type="button" class="btn-link" id="btn-forgot-password">¿Olvidaste tu contraseña?</button>
         </div>
-
-        <form id="form-cloud-auth">
-          <div class="form-field full" style="margin-bottom: 12px;">
-            <label for="auth-email">Correo electrónico</label>
-            <input type="email" id="auth-email" required placeholder="tu-correo@ejemplo.com" autocomplete="email" />
-          </div>
-          <div class="form-field full" style="margin-bottom: 12px;">
-            <label for="auth-password">Contraseña</label>
-            <input type="password" id="auth-password" required minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="current-password" />
-          </div>
-
-          <div class="cloud-auth-error" id="cloud-auth-error" style="display: none;"></div>
-
-          <button type="submit" class="btn btn-primary" id="btn-cloud-auth-submit" style="width:100%;justify-content:center;padding:11px 16px;">
-            Iniciar sesión
-          </button>
-
-          <div class="cloud-auth-footer-links">
-            <button type="button" class="btn-link" id="btn-forgot-password">¿Olvidaste tu contraseña?</button>
-          </div>
-        </form>
-        <p class="cloud-auth-hint">Usa el <strong>mismo correo y contraseña</strong> en tu PC y en tu celular para ver la misma información en tiempo real.</p>
-      </div>
+      </form>
     </div>
   </div>
 
   <!-- Toast Container -->
   <div class="toast-region" id="toast-region" aria-live="polite"></div>
 
-  <!-- Firebase v10 SDKs (official compat CDN — works with zero build step on GitHub Pages) -->
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <!-- App Scripts -->
-  <script defer src="js/demo-photos.js?v=20261204g2"></script>
-  <script defer src="js/demo-data.js?v=20261204g2"></script>
-  <script defer src="js/xlsx.js?v=20261204g2"></script>
-  <script defer src="js/db.js?v=20261204g2"></script>
-  <script defer src="js/firebase-config.js?v=20261207a"></script>
-  <script defer src="js/firebase-db.js?v=20261204g2"></script>
-  <script defer src="js/chart.js?v=20261204g2"></script>
-  <script defer src="js/bg-orbs.js?v=20261204g2"></script>
-  <script defer src="js/app.js?v=20261204g2"></script>
+  <script defer src="js/demo-photos.js?v=20261207b"></script>
+  <script defer src="js/demo-data.js?v=20261207b"></script>
+  <script defer src="js/xlsx.js?v=20261207b"></script>
+  <script defer src="js/db.js?v=20261207b"></script>
+  <script defer src="js/firebase-config.js?v=20261207b"></script>
+  <script defer src="js/firebase-db.js?v=20261207b"></script>
+  <script defer src="js/chart.js?v=20261207b"></script>
+  <script defer src="js/bg-orbs.js?v=20261207b"></script>
+  <script defer src="js/app.js?v=20261207b"></script>
 </body>
 </html>

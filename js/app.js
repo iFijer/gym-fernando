@@ -210,9 +210,9 @@
   }
 
   // --------------------------------------------------------------------------
-  // Persistence & Firebase Cloud Real-Time Sync (GYM 2)
+  // Persistence & Cloud Real-Time Sync
   // --------------------------------------------------------------------------
-  let authMode = 'login'; // 'login' | 'signup'
+  const BRAND_CACHE_KEY = 'gym_fernando_brand_cache_v1';
   let pendingLocalMigration = null;
   let migrationDismissed = false;
   let authUnsub = null;
@@ -235,6 +235,35 @@
     };
   }
 
+  function applyLoginBranding() {
+    let gymName = (state && state.settings && state.settings.gymName) || '';
+    let gymLogo = (state && state.settings && state.settings.gymLogo) || '';
+    if (!gymLogo) {
+      try {
+        const cached = JSON.parse(global.localStorage.getItem(BRAND_CACHE_KEY) || 'null');
+        if (cached) {
+          if (!gymName || gymName === 'Gym Fernando') gymName = cached.gymName || gymName;
+          gymLogo = cached.gymLogo || '';
+        }
+      } catch (_) {}
+    }
+    gymName = gymName || 'Gym Fernando';
+
+    const titleEl = document.getElementById('cloud-auth-title');
+    if (titleEl) titleEl.textContent = gymName;
+
+    const logoEl = document.getElementById('login-brand-mark');
+    if (logoEl) {
+      if (gymLogo) {
+        logoEl.classList.add('has-logo');
+        logoEl.innerHTML = `<img src="${gymLogo}" alt="Logo de ${escapeHtml(gymName)}" />`;
+      } else {
+        logoEl.classList.remove('has-logo');
+        logoEl.innerHTML = DEFAULT_BRAND_SVG;
+      }
+    }
+  }
+
   function refreshCloudSyncUI(customSubtitle) {
     const status = GymApp.Cloud.getStatus();
     const pill = document.getElementById('sync-status-pill');
@@ -245,62 +274,24 @@
     if (status.isReady) {
       if (pill) pill.classList.add('clickable');
       if (dot) dot.className = 'sync-dot';
-      if (titleEl) titleEl.textContent = 'Firebase en vivo';
+      if (titleEl) titleEl.textContent = 'En línea';
       if (subEl) subEl.textContent = customSubtitle || status.userEmail || 'Sincronizado';
-    } else if (status.configured) {
-      if (pill) pill.classList.add('clickable');
-      if (dot) dot.className = 'sync-dot warn';
-      if (titleEl) titleEl.textContent = 'Sin sesión activa';
-      if (subEl) subEl.textContent = 'Clic para iniciar sesión';
     } else {
       if (pill) pill.classList.add('clickable');
-      if (dot) dot.className = 'sync-dot missing';
-      if (titleEl) titleEl.textContent = 'Configurar Firebase';
-      if (subEl) subEl.textContent = 'Conecta tu proyecto';
+      if (dot) dot.className = 'sync-dot warn';
+      if (titleEl) titleEl.textContent = 'Sin sesión';
+      if (subEl) subEl.textContent = 'Clic para ingresar';
     }
 
     refreshBackupModalState();
   }
 
-  function showCloudAuthScreen(pane) {
+  function showCloudAuthScreen() {
     const screen = document.getElementById('cloud-auth-screen');
-    const setupPane = document.getElementById('cloud-setup-pane');
-    const loginPane = document.getElementById('cloud-login-pane');
-    const rulesPre = document.getElementById('firebase-rules-preview');
-    const cancelSetupBtn = document.getElementById('btn-cancel-firebase-config');
-    const setupErr = document.getElementById('cloud-setup-error');
     const authErr = document.getElementById('cloud-auth-error');
-
     if (!screen) return;
-    if (setupErr) setupErr.style.display = 'none';
     if (authErr) authErr.style.display = 'none';
-    if (rulesPre && GymApp.FIRESTORE_RULES_SNIPPET) {
-      rulesPre.textContent = GymApp.FIRESTORE_RULES_SNIPPET;
-    }
-
-    const status = GymApp.Cloud.getStatus();
-    const targetPane = pane || (status.configured ? 'login' : 'setup');
-
-    if (targetPane === 'setup') {
-      setupPane.style.display = 'block';
-      loginPane.style.display = 'none';
-      const existingCfg = GymApp.Cloud.getConfig();
-      const inputEl = document.getElementById('input-firebase-config');
-      if (inputEl && existingCfg && !inputEl.value.trim()) {
-        inputEl.value = JSON.stringify(existingCfg, null, 2);
-      }
-      if (cancelSetupBtn) {
-        cancelSetupBtn.style.display = status.configured ? 'inline-flex' : 'none';
-      }
-    } else {
-      setupPane.style.display = 'none';
-      loginPane.style.display = 'block';
-      const badge = document.getElementById('cloud-project-id-badge');
-      if (badge) badge.textContent = status.projectId || '—';
-      const editBtn = document.getElementById('btn-edit-firebase-config');
-      if (editBtn) editBtn.style.display = status.hardcoded ? 'none' : 'inline-block';
-    }
-
+    applyLoginBranding();
     screen.style.display = 'flex';
   }
 
@@ -312,8 +303,8 @@
   async function ensureExcelLinkedOrPrompt() {
     const status = GymApp.Cloud.getStatus();
     if (status.isReady) return true;
-    showCloudAuthScreen(status.configured ? 'login' : 'setup');
-    showToast('Inicia sesión en Firebase para guardar cambios en la nube.', 'error');
+    showCloudAuthScreen();
+    showToast('Inicia sesión para guardar cambios.', 'error');
     return false;
   }
 
@@ -321,7 +312,7 @@
     const status = GymApp.Cloud.getStatus();
     if (!status.isReady) {
       refreshCloudSyncUI();
-      showCloudAuthScreen(status.configured ? 'login' : 'setup');
+      showCloudAuthScreen();
       return false;
     }
 
@@ -391,7 +382,7 @@
       state = createEmptyState();
       renderAll();
       refreshCloudSyncUI();
-      showCloudAuthScreen('login');
+      showCloudAuthScreen();
       return;
     }
 
@@ -499,7 +490,13 @@
     const gymLogo = (state.settings && state.settings.gymLogo) || '';
 
     document.getElementById('sidebar-gym-name').textContent = gymName;
-    document.title = `${gymName} — Control Local de Clientes, Pagos e Ingresos`;
+    document.title = `${gymName} — Panel Administrador`;
+
+    if (gymLogo || (gymName && gymName !== 'Gym Fernando')) {
+      try {
+        global.localStorage.setItem(BRAND_CACHE_KEY, JSON.stringify({ gymName, gymLogo }));
+      } catch (_) {}
+    }
 
     const mark = document.getElementById('sidebar-brand-mark');
     if (mark) {
@@ -511,6 +508,8 @@
         mark.innerHTML = DEFAULT_BRAND_SVG;
       }
     }
+
+    applyLoginBranding();
 
     const favicon = document.getElementById('app-favicon');
     if (favicon) {
@@ -2308,21 +2307,14 @@
     const status = GymApp.Cloud.getStatus();
     const desc = document.getElementById('cloud-account-desc');
     const signoutBtn = document.getElementById('btn-cloud-signout');
-    const configBtn = document.getElementById('btn-change-firebase-config');
     if (!desc) return;
 
     if (status.isReady) {
-      desc.innerHTML = `Conectado a <strong>${escapeHtml(status.projectId)}</strong> como <strong>${escapeHtml(status.userEmail)}</strong>. Todos tus cambios se sincronizan en tiempo real entre dispositivos.`;
+      desc.innerHTML = `Sesión iniciada como <strong>${escapeHtml(status.userEmail)}</strong>. Tus cambios se sincronizan automáticamente.`;
       if (signoutBtn) signoutBtn.style.display = 'inline-flex';
-      if (configBtn) configBtn.style.display = status.hardcoded ? 'none' : 'inline-flex';
-    } else if (status.configured) {
-      desc.innerHTML = `Proyecto configurado: <strong>${escapeHtml(status.projectId)}</strong>. Inicia sesión para sincronizar tus datos.`;
-      if (signoutBtn) signoutBtn.style.display = 'none';
-      if (configBtn) configBtn.style.display = status.hardcoded ? 'none' : 'inline-flex';
     } else {
-      desc.innerHTML = 'Firebase aún no está configurado. Haz clic en <strong>Configurar Firebase</strong> para pegar las credenciales de tu proyecto.';
+      desc.innerHTML = 'No hay una sesión iniciada.';
       if (signoutBtn) signoutBtn.style.display = 'none';
-      if (configBtn) configBtn.style.display = 'inline-flex';
     }
   }
 
@@ -2512,7 +2504,7 @@
         refreshBackupModalState();
         openModal('modal-backup');
       } else {
-        showCloudAuthScreen(st.configured ? 'login' : 'setup');
+        showCloudAuthScreen();
       }
     });
 
@@ -2854,15 +2846,11 @@
     document.getElementById('pay-amount').addEventListener('input', updatePaymentPreview);
     document.getElementById('pay-date').addEventListener('change', updatePaymentPreview);
 
-    // Backup, Import & Firebase Account modal events
+    // Backup, Import & Session modal events
     document.getElementById('btn-download-xlsx').addEventListener('click', downloadExcelWorkbook);
     document.getElementById('btn-download-json').addEventListener('click', downloadFullJsonBackup);
-    document.getElementById('btn-change-firebase-config').addEventListener('click', () => {
-      closeModal('modal-backup');
-      showCloudAuthScreen('setup');
-    });
     document.getElementById('btn-cloud-signout').addEventListener('click', async () => {
-      const ok = global.confirm('¿Cerrar sesión de tu cuenta de Firebase en este dispositivo?');
+      const ok = global.confirm('¿Cerrar sesión en este dispositivo?');
       if (!ok) return;
       closeModal('modal-backup');
       await GymApp.Cloud.signOut();
@@ -2879,49 +2867,7 @@
       handleRestoreJson(file);
     });
 
-    // Firebase Setup & Auth Screen events
-    document.getElementById('btn-copy-firestore-rules').addEventListener('click', () => {
-      const text = GymApp.FIRESTORE_RULES_SNIPPET || '';
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text)
-          .then(() => showToast('Reglas de Firestore copiadas al portapapeles.'))
-          .catch(() => showToast('Selecciona y copia las reglas manualmente.', 'error'));
-      }
-    });
-    document.getElementById('btn-edit-firebase-config').addEventListener('click', () => {
-      showCloudAuthScreen('setup');
-    });
-    document.getElementById('btn-cancel-firebase-config').addEventListener('click', () => {
-      const st = GymApp.Cloud.getStatus();
-      if (st.isReady) hideCloudAuthScreen();
-      else showCloudAuthScreen('login');
-    });
-    document.getElementById('form-firebase-config').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const errEl = document.getElementById('cloud-setup-error');
-      errEl.style.display = 'none';
-      try {
-        const raw = document.getElementById('input-firebase-config').value;
-        const cfg = GymApp.Cloud.parseConfigInput(raw);
-        GymApp.Cloud.saveCustomConfig(cfg);
-        await connectFirebaseAndWatchAuth();
-        showToast(`Proyecto Firebase conectado: ${cfg.projectId}`);
-      } catch (err) {
-        errEl.textContent = (err && err.message) || 'Configuración inválida.';
-        errEl.style.display = 'block';
-      }
-    });
-    document.getElementById('auth-mode-tabs').addEventListener('click', (e) => {
-      const tab = e.target.closest('.pay-mode-tab[data-auth-mode]');
-      if (!tab) return;
-      authMode = tab.dataset.authMode;
-      document.querySelectorAll('#auth-mode-tabs .pay-mode-tab').forEach((t) =>
-        t.classList.toggle('active', t === tab)
-      );
-      document.getElementById('btn-cloud-auth-submit').textContent =
-        authMode === 'signup' ? 'Crear cuenta y entrar' : 'Iniciar sesión';
-      document.getElementById('cloud-auth-error').style.display = 'none';
-    });
+    // Admin Login events
     document.getElementById('form-cloud-auth').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('cloud-auth-error');
@@ -2931,22 +2877,16 @@
       const password = document.getElementById('auth-password').value;
 
       submitBtn.disabled = true;
-      const prevLabel = submitBtn.textContent;
-      submitBtn.textContent = 'Conectando...';
+      submitBtn.textContent = 'INGRESANDO...';
       try {
-        if (authMode === 'signup') {
-          await GymApp.Cloud.signUp(email, password);
-          showToast('¡Cuenta creada! Bienvenido a Gym Fernando en la nube.');
-        } else {
-          await GymApp.Cloud.signIn(email, password);
-          showToast('Sesión iniciada · Sincronizando datos...');
-        }
+        await GymApp.Cloud.signIn(email, password);
+        showToast('Sesión iniciada.');
       } catch (err) {
         errEl.textContent = (err && err.message) || 'No se pudo iniciar sesión.';
         errEl.style.display = 'block';
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = prevLabel;
+        submitBtn.textContent = 'INGRESAR';
       }
     });
     document.getElementById('btn-forgot-password').addEventListener('click', async () => {
@@ -2957,7 +2897,7 @@
         await GymApp.Cloud.resetPassword(email);
         showToast(`Te enviamos un enlace para restablecer tu contraseña a ${email}.`);
       } catch (err) {
-        errEl.textContent = (err && err.message) || 'Escribe tu correo primero.';
+        errEl.textContent = (err && err.message) || 'Escribe tu usuario (correo) primero.';
         errEl.style.display = 'block';
       }
     });
@@ -2988,18 +2928,18 @@
     });
     document.getElementById('btn-load-demo').addEventListener('click', async () => {
       if (!(await ensureExcelLinkedOrPrompt())) return;
-      const ok = global.confirm('¿Cargar los datos de demostración en tu cuenta de Firebase? Esto reemplazará los clientes y pagos actuales.');
+      const ok = global.confirm('¿Cargar los datos de demostración? Esto reemplazará los clientes y pagos actuales.');
       if (!ok) return;
       state = GymApp.createDemoState();
       ui.demoBannerDismissed = false;
       closeModal('modal-settings');
       await persistState({ type: 'replace-all' });
       renderAll();
-      showToast('Datos de ejemplo cargados y guardados en Firebase.');
+      showToast('Datos de ejemplo cargados.');
     });
     document.getElementById('btn-wipe-all').addEventListener('click', async () => {
       if (!(await ensureExcelLinkedOrPrompt())) return;
-      const ok = global.confirm('¿Seguro que deseas borrar TODOS los clientes y pagos de tu cuenta de Firebase?\nTe recomendamos descargar un respaldo primero.');
+      const ok = global.confirm('¿Seguro que deseas borrar TODOS los clientes y pagos?\nTe recomendamos descargar un respaldo primero.');
       if (!ok) return;
       state.members = [];
       state.payments = [];
@@ -3007,7 +2947,7 @@
       closeModal('modal-settings');
       await persistState({ type: 'replace-all' });
       renderAll();
-      showToast('Todos los datos en Firebase fueron borrados.');
+      showToast('Todos los datos fueron borrados.');
     });
 
     // Unsaved-changes confirm dialog buttons
@@ -3054,7 +2994,7 @@
     const ok = await GymApp.Cloud.initFirebase();
     if (!ok) {
       refreshCloudSyncUI();
-      showCloudAuthScreen('setup');
+      showCloudAuthScreen();
       return;
     }
     refreshCloudSyncUI('Verificando sesión...');
@@ -3088,8 +3028,8 @@
       await connectFirebaseAndWatchAuth();
     } catch (err) {
       refreshCloudSyncUI('Error de conexión');
-      showCloudAuthScreen('setup');
-      showToast((err && err.message) || 'No se pudo inicializar Firebase.', 'error');
+      showCloudAuthScreen();
+      showToast((err && err.message) || 'No se pudo conectar al servidor.', 'error');
     }
   }
 
