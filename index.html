@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%231D63DC'/%3E%3Cpath d='M9 14v8m3-10v12m12-12v12m3-10v8M12 18h12' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles/index.css?v=20261207c" />
+  <link rel="stylesheet" href="styles/index.css?v=20261207d" />
 </head>
 <body>
   <canvas id="bg-orbs-canvas" aria-hidden="true"></canvas>
@@ -708,8 +708,8 @@
     <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <div>
-          <h2 id="modal-backup-title">Cuenta, Excel y Respaldo</h2>
-          <p>Administra tu sesión y exporta o importa información en Excel y formato de respaldo.</p>
+          <h2 id="modal-backup-title">Excel y Respaldo</h2>
+          <p>Exporta o importa tu información en formato Excel o respaldo completo.</p>
         </div>
         <button type="button" class="modal-close" data-close-modal="modal-backup" aria-label="Cerrar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -717,14 +717,6 @@
       </div>
       <div class="modal-body">
         <div class="backup-options">
-          <div class="backup-card" style="border-color: #93C5FD; background: #F5FAFF;">
-            <div class="backup-card-info">
-              <h3>Sesión activa</h3>
-              <p id="cloud-account-desc">Sincronización en línea activa.</p>
-            </div>
-            <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-cloud-signout">Cerrar sesión</button>
-          </div>
-
           <div class="backup-card">
             <div class="backup-card-info">
               <h3>Descargar Excel (.xlsx)</h3>
@@ -821,6 +813,15 @@
             <strong style="font-size:0.86rem;">Precios de planes flexibles</strong>
             <p class="field-hint">Activa o desactiva los planes que manejas en tu gimnasio y ajusta su precio.</p>
             <div class="plans-price-grid" id="settings-plans-grid"></div>
+          </div>
+
+          <hr style="border:none;border-top:1px solid var(--border-subtle);margin:20px 0 14px;" />
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:0.86rem;">Sesión de usuario</strong>
+              <p class="field-hint" id="cloud-account-desc">Sesión iniciada.</p>
+            </div>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-cloud-signout">Cerrar sesión</button>
           </div>
         </div>
         <div class="modal-footer">
@@ -930,14 +931,14 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script defer src="js/demo-photos.js?v=20261207c"></script>
-  <script defer src="js/demo-data.js?v=20261207c"></script>
-  <script defer src="js/xlsx.js?v=20261207c"></script>
-  <script defer src="js/db.js?v=20261207c"></script>
-  <script defer src="js/firebase-config.js?v=20261207c"></script>
-  <script defer src="js/firebase-db.js?v=20261207c"></script>
-  <script defer src="js/chart.js?v=20261207c"></script>
-  <script defer src="js/bg-orbs.js?v=20261207c"></script>
-  <script defer src="js/app.js?v=20261207c"></script>
+  <script defer src="js/demo-photos.js?v=20261207d"></script>
+  <script defer src="js/demo-data.js?v=20261207d"></script>
+  <script defer src="js/xlsx.js?v=20261207d"></script>
+  <script defer src="js/db.js?v=20261207d"></script>
+  <script defer src="js/firebase-config.js?v=20261207d"></script>
+  <script defer src="js/firebase-db.js?v=20261207d"></script>
+  <script defer src="js/chart.js?v=20261207d"></script>
+  <script defer src="js/bg-orbs.js?v=20261207d"></script>
+  <script defer src="js/app.js?v=20261207d"></script>
 </body>
 </html>

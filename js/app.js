@@ -716,6 +716,8 @@
 
     emptyEl.style.display = 'none';
 
+    const threshold = getAlertThreshold();
+
     if (ui.memberViewMode === 'grid') {
       gridEl.style.display = 'grid';
       tableWrap.style.display = 'none';
@@ -727,6 +729,8 @@
         const balance = Math.max(0, Number(member.pendingBalance) || 0);
         const bDate = parseISODate(member.birthDate);
         const isBdayToday = Boolean(bDate && bDate.getMonth() === todayM && bDate.getDate() === todayD);
+        const canPayOrRemind = status.days <= threshold;
+        const lockedTitle = `Disponible cuando falten ${threshold} días o menos para vencer`;
         return `
           <article class="member-card ${isBdayToday ? 'is-birthday-today' : ''}" data-member-id="${escapeHtml(member.id)}">
             <div class="member-card-top">
@@ -762,14 +766,12 @@
 
             <div class="member-card-actions">
               <div style="display:flex;align-items:center;gap:6px;">
-                <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">
+                <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}" ${canPayOrRemind ? '' : 'disabled'} title="${canPayOrRemind ? 'Registrar pago o renovación' : lockedTitle}">
                   Registrar pago
                 </button>
-                ${(status.key === 'expiring' || status.key === 'expired') ? `
-                  <button type="button" class="btn btn-whatsapp-soft btn-icon ${member.phone ? '' : 'no-phone'}" data-action="whatsapp-remind" data-id="${escapeHtml(member.id)}" title="${member.phone ? 'Enviar recordatorio de pago por WhatsApp' : 'Agrega un teléfono para enviar WhatsApp'}" aria-label="Recordatorio por WhatsApp a ${escapeHtml(member.fullName)}">
-                    ${WHATSAPP_ICON_SVG}
-                  </button>
-                ` : ''}
+                <button type="button" class="btn btn-whatsapp-soft btn-icon ${member.phone ? '' : 'no-phone'}" data-action="whatsapp-remind" data-id="${escapeHtml(member.id)}" ${canPayOrRemind ? '' : 'disabled'} title="${canPayOrRemind ? (member.phone ? 'Enviar recordatorio de pago por WhatsApp' : 'Agrega un teléfono para enviar WhatsApp') : lockedTitle}" aria-label="Recordatorio por WhatsApp a ${escapeHtml(member.fullName)}">
+                  ${WHATSAPP_ICON_SVG}
+                </button>
               </div>
               <div class="member-card-actions-right">
                 <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">Ver ficha</button>
@@ -789,6 +791,8 @@
       tableWrap.style.display = 'block';
       tbody.innerHTML = list.map(({ member, status }) => {
         const balance = Math.max(0, Number(member.pendingBalance) || 0);
+        const canPayOrRemind = status.days <= threshold;
+        const lockedTitle = `Disponible cuando falten ${threshold} días o menos para vencer`;
         return `
         <tr>
           <td>
@@ -809,9 +813,9 @@
           </td>
           <td class="num">
             <div style="display:inline-flex;gap:6px;">
-              ${(status.key === 'expiring' || status.key === 'expired') ? `<button type="button" class="btn btn-whatsapp-soft btn-sm" data-action="whatsapp-remind" data-id="${escapeHtml(member.id)}" title="Enviar recordatorio de pago por WhatsApp">WhatsApp</button>` : ''}
+              <button type="button" class="btn btn-whatsapp-soft btn-sm" data-action="whatsapp-remind" data-id="${escapeHtml(member.id)}" ${canPayOrRemind ? '' : 'disabled'} title="${canPayOrRemind ? 'Enviar recordatorio de pago por WhatsApp' : lockedTitle}">WhatsApp</button>
               ${balance > 0 ? `<button type="button" class="btn btn-warn btn-sm" data-action="pay-balance" data-id="${escapeHtml(member.id)}">Abonar</button>` : ''}
-              <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}">Pagar</button>
+              <button type="button" class="btn btn-success btn-sm" data-action="pay" data-id="${escapeHtml(member.id)}" ${canPayOrRemind ? '' : 'disabled'} title="${canPayOrRemind ? 'Registrar pago o renovación' : lockedTitle}">Pagar</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="detail" data-id="${escapeHtml(member.id)}">Ficha</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${escapeHtml(member.id)}">Editar</button>
             </div>
@@ -2249,11 +2253,14 @@
       </div>
     `;
 
+    const threshold = getAlertThreshold();
+    const canPayNow = status.days <= threshold;
+
     document.getElementById('modal-detail-footer').innerHTML = `
       <button type="button" class="btn btn-secondary" data-close-modal="modal-detail">Cerrar</button>
       <button type="button" class="btn btn-secondary" id="detail-btn-edit">Editar datos</button>
       ${balance > 0 ? '<button type="button" class="btn btn-warn" id="detail-btn-balance">Abonar saldo</button>' : ''}
-      <button type="button" class="btn btn-success" id="detail-btn-pay">Registrar pago</button>
+      <button type="button" class="btn btn-success" id="detail-btn-pay" ${canPayNow ? '' : 'disabled'} title="${canPayNow ? 'Registrar pago o renovación' : `Disponible cuando falten ${threshold} días o menos para vencer`}">Registrar pago</button>
     `;
 
     document.getElementById('detail-btn-edit').onclick = async () => {
@@ -2272,6 +2279,10 @@
       };
     }
     document.getElementById('detail-btn-pay').onclick = async () => {
+      if (!canPayNow) {
+        showToast(`El pago se habilita cuando falten ${threshold} días o menos para vencer.`, 'error');
+        return;
+      }
       closeModal('modal-detail');
       if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(member.id, 'renewal'))) {
         openPaymentModal(member.id, 'renewal');
@@ -2465,6 +2476,7 @@
       `).join('');
     }
 
+    refreshBackupModalState();
     openModal('modal-settings');
   }
 
@@ -2526,10 +2538,10 @@
       if (await ensureExcelLinkedOrPrompt()) openMemberModal(null);
     });
     document.getElementById('sync-status-pill').addEventListener('click', () => {
+      closeMobileSidebar();
       const st = GymApp.Cloud.getStatus();
       if (st.isReady) {
-        refreshBackupModalState();
-        openModal('modal-backup');
+        openSettingsModal();
       } else {
         showCloudAuthScreen();
       }
@@ -2645,12 +2657,24 @@
     // Delegated member card / table / alerts / birthdays actions
     const handleMemberAction = async (e) => {
       const btn = e.target.closest('[data-action]');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       const action = btn.dataset.action;
       const id = btn.dataset.id;
       if (action === 'pay' || action === 'pay-alert') {
+        const m = state.members.find((x) => x.id === id);
+        const threshold = getAlertThreshold();
+        if (m && getMemberStatus(m).days > threshold) {
+          showToast(`El pago se habilita cuando falten ${threshold} días o menos para vencer.`, 'error');
+          return;
+        }
         if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(id, 'renewal'))) openPaymentModal(id, 'renewal');
       } else if (action === 'whatsapp-remind') {
+        const m = state.members.find((x) => x.id === id);
+        const threshold = getAlertThreshold();
+        if (m && getMemberStatus(m).days > threshold) {
+          showToast(`El recordatorio se habilita cuando falten ${threshold} días o menos para vencer.`, 'error');
+          return;
+        }
         openWhatsappPaymentReminder(id);
       } else if (action === 'pay-balance') {
         if (await ensureExcelLinkedOrPrompt(() => openPaymentModal(id, 'balance'))) openPaymentModal(id, 'balance');
@@ -2875,7 +2899,7 @@
     document.getElementById('btn-cloud-signout').addEventListener('click', async () => {
       const ok = global.confirm('¿Cerrar sesión en este dispositivo?');
       if (!ok) return;
-      closeModal('modal-backup');
+      closeModal('modal-settings');
       await GymApp.Cloud.signOut();
       showToast('Sesión cerrada.');
     });
