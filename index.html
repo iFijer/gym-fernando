@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%231D63DC'/%3E%3Cpath d='M9 14v8m3-10v12m12-12v12m3-10v8M12 18h12' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles/index.css?v=20261207b" />
+  <link rel="stylesheet" href="styles/index.css?v=20261207c" />
 </head>
 <body>
   <canvas id="bg-orbs-canvas" aria-hidden="true"></canvas>
@@ -123,14 +123,6 @@
         </div>
 
         <div class="topbar-actions">
-          <button type="button" class="btn btn-secondary" id="btn-quick-backup" title="Nube Firebase, Excel y respaldo completo">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            <span class="btn-label-hide-sm">Excel y Respaldo</span>
-          </button>
           <button type="button" class="btn btn-primary" id="btn-new-member">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="12" y1="5" x2="12" y2="19" />
@@ -827,20 +819,8 @@
           <hr style="border:none;border-top:1px solid var(--border-subtle);margin:18px 0 14px;" />
           <div>
             <strong style="font-size:0.86rem;">Precios de planes flexibles</strong>
-            <p class="field-hint">Personaliza el costo de cada plan (Visita, Semana, Quincena, Mensualidad, etc.).</p>
+            <p class="field-hint">Activa o desactiva los planes que manejas en tu gimnasio y ajusta su precio.</p>
             <div class="plans-price-grid" id="settings-plans-grid"></div>
-          </div>
-
-          <hr style="border:none;border-top:1px solid var(--border-subtle);margin:20px 0 16px;" />
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <div>
-              <strong style="font-size:0.86rem;">Reiniciar datos en Firebase</strong>
-              <p class="field-hint">Borra todos los clientes y pagos de tu cuenta o carga datos de ejemplo.</p>
-            </div>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-load-demo">Cargar ejemplos</button>
-              <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-wipe-all">Borrar todo</button>
-            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -950,14 +930,14 @@
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
-  <script defer src="js/demo-photos.js?v=20261207b"></script>
-  <script defer src="js/demo-data.js?v=20261207b"></script>
-  <script defer src="js/xlsx.js?v=20261207b"></script>
-  <script defer src="js/db.js?v=20261207b"></script>
-  <script defer src="js/firebase-config.js?v=20261207b"></script>
-  <script defer src="js/firebase-db.js?v=20261207b"></script>
-  <script defer src="js/chart.js?v=20261207b"></script>
-  <script defer src="js/bg-orbs.js?v=20261207b"></script>
-  <script defer src="js/app.js?v=20261207b"></script>
+  <script defer src="js/demo-photos.js?v=20261207c"></script>
+  <script defer src="js/demo-data.js?v=20261207c"></script>
+  <script defer src="js/xlsx.js?v=20261207c"></script>
+  <script defer src="js/db.js?v=20261207c"></script>
+  <script defer src="js/firebase-config.js?v=20261207c"></script>
+  <script defer src="js/firebase-db.js?v=20261207c"></script>
+  <script defer src="js/chart.js?v=20261207c"></script>
+  <script defer src="js/bg-orbs.js?v=20261207c"></script>
+  <script defer src="js/app.js?v=20261207c"></script>
 </body>
 </html>

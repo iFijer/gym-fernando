@@ -2173,6 +2173,28 @@ img {
   border-radius: var(--radius-sm);
   background: var(--bg-surface-subtle);
   border: 1px solid var(--border-subtle);
+  transition: opacity 140ms ease;
+}
+
+.plan-price-item.is-disabled {
+  opacity: 0.55;
+}
+
+.plan-price-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-price-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .plan-price-meta strong {
@@ -2187,8 +2209,8 @@ img {
   color: var(--ink-muted);
 }
 
-.plan-price-item input {
-  width: 88px;
+.plan-price-item input[type="number"] {
+  width: 84px;
   padding: 6px 8px;
   text-align: right;
   font-weight: 600;

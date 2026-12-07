@@ -86,14 +86,22 @@
     { id: 'anualidad', name: 'Anualidad', unit: 'months', duration: 12, price: 6000 }
   ];
 
-  function getPlans() {
+  function getAllPlans() {
     if (state && state.settings && Array.isArray(state.settings.plans) && state.settings.plans.length > 0) {
-      return state.settings.plans;
+      return state.settings.plans.map((p) => ({ ...p, enabled: p.enabled !== false }));
     }
     const baseMonthly = (state && state.settings && Number(state.settings.defaultMonthlyFee)) || 650;
     return DEFAULT_PLANS.map((p) =>
-      p.id === 'mensualidad' ? { ...p, price: baseMonthly } : { ...p }
+      p.id === 'mensualidad'
+        ? { ...p, price: baseMonthly, enabled: true }
+        : { ...p, enabled: true }
     );
+  }
+
+  function getPlans() {
+    const all = getAllPlans();
+    const active = all.filter((p) => p.enabled !== false);
+    return active.length > 0 ? active : all;
   }
 
   function formatPlanDuration(plan) {
@@ -389,9 +397,12 @@
     hideCloudAuthScreen();
     refreshCloudSyncUI('Cargando datos...');
 
+    let firestoreErrorShown = false;
+
     GymApp.Cloud.subscribeGymData(
       user.uid,
       (cloudData) => {
+        firestoreErrorShown = false;
         const base = createEmptyState();
         state = {
           version: 1,
@@ -409,11 +420,13 @@
       },
       (err) => {
         console.error('Firestore listener error:', err);
+        if (firestoreErrorShown) return;
+        firestoreErrorShown = true;
         const code = (err && err.code) || '';
         if (code === 'permission-denied') {
-          showToast('Sin permiso en Firestore. Pega las reglas recomendadas en Firebase Console → Firestore → Reglas.', 'error');
+          showToast('Sin permiso en Firestore: publica las reglas en Firebase Console → Firestore Database → Reglas.', 'error');
         } else {
-          showToast('Error al sincronizar con Firebase. Revisa tu conexión.', 'error');
+          showToast('Error al sincronizar datos. Revisa tu conexión a internet.', 'error');
         }
       }
     );
@@ -449,6 +462,11 @@
     document.querySelectorAll('.view-panel').forEach((panel) => {
       panel.classList.toggle('active', panel.id === `view-${viewName}`);
     });
+
+    const newMemberBtn = document.getElementById('btn-new-member');
+    if (newMemberBtn) {
+      newMemberBtn.style.display = viewName === 'clientes' ? 'inline-flex' : 'none';
+    }
 
     const meta = VIEW_META[viewName] || VIEW_META.clientes;
     document.getElementById('page-title').textContent = meta.title;
@@ -2432,13 +2450,16 @@
 
     const plansGrid = document.getElementById('settings-plans-grid');
     if (plansGrid) {
-      const plans = getPlans();
+      const plans = getAllPlans();
       plansGrid.innerHTML = plans.map((p) => `
-        <div class="plan-price-item">
-          <div class="plan-price-meta">
-            <strong>${escapeHtml(p.name)}</strong>
-            <span>${escapeHtml(formatPlanDuration(p))}</span>
-          </div>
+        <div class="plan-price-item ${p.enabled === false ? 'is-disabled' : ''}">
+          <label class="plan-price-toggle">
+            <input type="checkbox" data-plan-enabled="${escapeHtml(p.id)}" ${p.enabled !== false ? 'checked' : ''} />
+            <div class="plan-price-meta">
+              <strong>${escapeHtml(p.name)}</strong>
+              <span>${escapeHtml(formatPlanDuration(p))}</span>
+            </div>
+          </label>
           <input type="number" min="0" step="1" data-plan-price="${escapeHtml(p.id)}" value="${Number(p.price) || 0}" aria-label="Precio ${escapeHtml(p.name)}" />
         </div>
       `).join('');
@@ -2458,11 +2479,17 @@
     const waInput = document.getElementById('set-whatsapp-country');
     state.settings.whatsappCountryCode = ((waInput && waInput.value) || '52').replace(/\D/g, '') || '52';
 
-    const updatedPlans = getPlans().map((p) => {
+    const updatedPlans = getAllPlans().map((p) => {
       const inp = document.querySelector(`[data-plan-price="${CSS.escape(p.id)}"]`);
+      const chk = document.querySelector(`[data-plan-enabled="${CSS.escape(p.id)}"]`);
       const nextPrice = inp ? Math.max(0, Number(inp.value) || 0) : p.price;
-      return { ...p, price: nextPrice };
+      const isEnabled = chk ? chk.checked : p.enabled !== false;
+      return { ...p, price: nextPrice, enabled: isEnabled };
     });
+    if (!updatedPlans.some((p) => p.enabled)) {
+      const fallback = updatedPlans.find((p) => p.id === 'mensualidad') || updatedPlans[0];
+      if (fallback) fallback.enabled = true;
+    }
     const monthlyPlan = updatedPlans.find((p) => p.id === 'mensualidad');
     if (monthlyPlan && monthlyPlan.price > 0) {
       state.settings.defaultMonthlyFee = monthlyPlan.price;
@@ -2472,7 +2499,7 @@
     closeModal('modal-settings');
     await persistState({ type: 'settings', data: state.settings });
     renderAll();
-    showToast('Ajustes y precios de planes guardados en Firebase.');
+    showToast('Ajustes y precios de planes guardados.');
   }
 
   // --------------------------------------------------------------------------
@@ -2491,7 +2518,7 @@
     });
     document.getElementById('sidebar-overlay').addEventListener('click', closeMobileSidebar);
 
-    // Topbar & Sidebar actions (require active Firebase session)
+    // Topbar & Sidebar actions
     document.getElementById('btn-new-member').addEventListener('click', async () => {
       if (await ensureExcelLinkedOrPrompt()) openMemberModal(null);
     });
@@ -2508,7 +2535,7 @@
       }
     });
 
-    // Local GYM 1 -> Firebase migration banner buttons
+    // Local GYM 1 -> Cloud migration banner buttons
     document.getElementById('btn-migrate-local-to-cloud').addEventListener('click', async () => {
       if (!pendingLocalMigration) return;
       if (!(await ensureExcelLinkedOrPrompt())) return;
@@ -2527,7 +2554,7 @@
           migrationDismissed = true;
           document.getElementById('cloud-migration-banner').style.display = 'none';
           renderAll();
-          showToast(`¡Listo! Se subieron ${state.members.length} clientes y ${state.payments.length} pagos a Firebase.`);
+          showToast(`¡Listo! Se subieron ${state.members.length} clientes y ${state.payments.length} pagos.`);
         }
       } finally {
         btn.disabled = false;
@@ -2540,10 +2567,6 @@
       document.getElementById('cloud-migration-banner').style.display = 'none';
     });
 
-    document.getElementById('btn-quick-backup').addEventListener('click', () => {
-      refreshBackupModalState();
-      openModal('modal-backup');
-    });
     document.getElementById('btn-open-backup-sidebar').addEventListener('click', () => {
       closeMobileSidebar();
       refreshBackupModalState();
@@ -2925,29 +2948,6 @@
     document.getElementById('btn-remove-gym-logo').addEventListener('click', () => {
       document.getElementById('set-gym-logo-file').value = '';
       updateSettingsLogoPreview('');
-    });
-    document.getElementById('btn-load-demo').addEventListener('click', async () => {
-      if (!(await ensureExcelLinkedOrPrompt())) return;
-      const ok = global.confirm('¿Cargar los datos de demostración? Esto reemplazará los clientes y pagos actuales.');
-      if (!ok) return;
-      state = GymApp.createDemoState();
-      ui.demoBannerDismissed = false;
-      closeModal('modal-settings');
-      await persistState({ type: 'replace-all' });
-      renderAll();
-      showToast('Datos de ejemplo cargados.');
-    });
-    document.getElementById('btn-wipe-all').addEventListener('click', async () => {
-      if (!(await ensureExcelLinkedOrPrompt())) return;
-      const ok = global.confirm('¿Seguro que deseas borrar TODOS los clientes y pagos?\nTe recomendamos descargar un respaldo primero.');
-      if (!ok) return;
-      state.members = [];
-      state.payments = [];
-      state.isDemo = false;
-      closeModal('modal-settings');
-      await persistState({ type: 'replace-all' });
-      renderAll();
-      showToast('Todos los datos fueron borrados.');
     });
 
     // Unsaved-changes confirm dialog buttons
